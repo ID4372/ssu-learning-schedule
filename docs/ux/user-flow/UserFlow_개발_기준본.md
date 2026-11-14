@@ -92,12 +92,21 @@ HOME -->|최근 학교 공지 선택| WEB
 subgraph SETTINGS[설정]
  SET[설정 화면]
  SET --> ST[조회 학기 변경]
- ST --> SYNC[선택 학기 시간표 · 학습 일정 재조회]
+ ST --> STSAVE[새 학기 선택을 DataStore에 저장]
+ STSAVE --> STSAVED{저장 성공?}
+ STSAVED -->|아니오| STFAIL[기존 적용 학기 유지 · 저장 실패 안내]
+ STFAIL -. 다시 선택 .-> ST
+ STSAVED -->|예| APPLY[새 학기 즉시 적용 · 구 요청 무효화 / 화면·위젯 범위 전환]
+ APPLY --> NEWCACHE{새 학기 캐시 있음?}
+ NEWCACHE -->|예| NEWSHOW[새 학기의 기존 캐시 · 성공 시각 먼저 표시]
+ NEWCACHE -->|아니오| NEWNONE[새 학기 자료 미조회 안내]
+ NEWSHOW --> SYNC[새 학기 시간표 · 학습 일정 원본 재조회]
+ NEWNONE --> SYNC
  SYNC --> SR{조회 결과}
- SR -->|성공| APPLY[선택 학기 화면 · 캐시 · 위젯 반영]
- SR -->|실패| SE[이전 학기와 구분 · 실패 안내]
+ SR -->|성공 · 정상 0건| SYNCED[새 학기 범위 캐시 · 성공 시각 갱신]
+ SR -->|실패| SE[새 학기 선택 유지 · 해당 캐시 보존 / 실패 안내]
  SE -. 재시도 .-> SYNC
- APPLY -.-> SET
+ SYNCED -.-> SET
  SET --> WS[위젯 표시 종류 선택 · 수업 / 학습 일정]
  WS --> WV{한 종류 이상 선택?}
  WV -->|아니오| WERR[최소 한 종류 선택 안내]
@@ -129,12 +138,16 @@ subgraph WIDGET[스마트폰 홈 화면 일정 요약 위젯]
  OPEN --> DEST
 end
 
-SAVE -. 조회 성공 .-> WSUM
-UPDATED -. 조회 성공 .-> WSUM
-APPLY -. 학기 전환 성공 .-> WSUM
-WSET -. 표시 종류 변경 .-> WSUM
+SAVE -. 조회 성공 .-> READY
+UPDATED -. 조회 성공 .-> READY
+OLD -. 조회 실패 상태 변경 .-> READY
+EMPTY -. 조회 실패 상태 변경 .-> READY
+KEEP -. 조회 실패 상태 변경 .-> READY
+SE -. 조회 실패 상태 변경 .-> READY
+APPLY -. 학기 전환 즉시 적용 · 위젯 갱신 .-> READY
+WSET -. 표시 종류 변경 .-> READY
 CLEAR -. 개인 정보 삭제 .-> GUIDE
-TICK[시간 경과 · OS 예약 작업] -. 저장된 캐시만 재평가 .-> WSUM
+TICK[시간 경과 · OS 예약 작업] -. 저장된 캐시만 재평가 .-> READY
 
 subgraph EXT[외부 LMS 이용]
  PAGE[선택한 LMS 강좌 · 항목 페이지]
@@ -170,6 +183,8 @@ class FAIL,OLD,EMPTY,KEEP,TN,LN,NE,SE,WERR,GUIDE,WSTALE error;
 3. **위젯 항목 터치:** 수업 항목은 수업 상세로, 학습 항목은 학습 항목 상세로 이동한다. 로그인 전·항목 없음·갱신 실패를 구분한다.
 4. **캐시 및 인증:** 정상 0건과 실패를 구분하고 범위별 기존 데이터와 마지막 성공 시각을 보존한다. 인증 만료 시 재로그인을 안내하며 로그아웃 시 인증 정보·개인 캐시·위젯 정보 삭제를 요구한다.
 5. **반복 수업 일정:** `Semester`에 속한 `Subject`의 `ClassSession`은 매주 반복되는 요일·시각·강의실이며, 날짜별 수업 회차를 생성하는 개념이 아니다. 현재·다음 수업은 한국 표준시 기준으로 판단한다.
+6. **학기 변경:** DataStore에 선택 학기 저장이 성공하면 원본 재조회 전이라도 즉시 적용하며, 새 학기 캐시를 먼저 보여준다. 재조회 실패로 이전 학기에 돌아가지 않고 저장 자체가 실패한 경우에만 적용 전 상태를 유지한다.
+7. **위젯 상태 갱신:** 원본 동기화 성공 외에도 범위별 조회 실패 상태가 변경되면 위젯을 갱신해 마지막 정상 조회와 실패 안내를 반영한다.
 
 ## 구현 시 검증 대상
 
