@@ -93,20 +93,24 @@ jobs:
           retention-days: 7
 
   windows-source-bootstrap:
-    name: Windows CMD source bootstrap (no login)
+    name: Windows CMD source bootstrap (JDK ${{ matrix.java }}, no login)
     runs-on: windows-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["17", "23"]
     steps:
       - name: Check out PoC source
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Set up Java 17
+      - name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: ${{ matrix.java }}
 
       - name: Verify source bootstrap on Windows without PowerShell scripts
         working-directory: poc/lms-api-jvm
