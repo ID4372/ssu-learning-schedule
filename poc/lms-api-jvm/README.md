@@ -104,3 +104,18 @@ cd .\ssu-learning-schedule\poc\lms-api-jvm
 ### 이 방법의 제한
 
 소스로 직접 빌드해도 외부 라이브러리 또는 코드의 안전성이 자동 보장되는 것은 아니다. Chrome의 차단 사유가 소스 코드만으로 해소되는 것도 아니다. 사용자는 실행 전 파일을 검토할 수 있으며, 학교 계정으로 로그인하는 단계는 사용자 본인의 선택이다.
+
+## Windows에서 `running scripts is disabled`가 발생한 경우
+
+PowerShell 실행 정책을 바꿀 필요가 없다. **`setup-and-run.cmd`는 이제 독립된 Windows 배치 파일로 동작**하며 `.ps1`을 실행하지 않는다. Git이 이미 체크아웃한 기존 프로젝트에서 다음처럼 최신 브랜치를 받은 뒤 실행한다.
+
+```powershell
+cd "$env:USERPROFILE\Desktop\ssu-lms-poc-check"
+git pull --ff-only
+cd .\poc\lms-api-jvm
+.\setup-and-run.cmd
+```
+
+이 배치 파일은 명시적으로 고정한 Gradle 9.5.0 바이너리를 공식 주소에서 `curl.exe`로 내려받고, `certutil.exe`로 [공식 SHA-256](https://gradle.org/release-checksums/)과 대조해 일치하는 경우에만 Windows 기본 `tar.exe`로 압축을 푼다. Android Studio JBR 또는 `JAVA_HOME`의 Java 21을 사용하며, 프로그램을 **로컬에서 빌드**한다. 모든 작업은 사용자 폴더 안에서 수행되고 관리자 권한, 시스템 PATH 변경, PowerShell 정책 변경은 없다.
+
+테스트만 할 때는 `setup-and-run.cmd --build-only`를 사용한다. 여전히 GitHub에 자격증명을 업로드하거나 강제로 파일 차단을 해제하지 않는다. CMD 파일도 실행 전에 소스를 검토하고, PC의 보안 도구가 별도로 차단한다면 메시지를 확인한 후 중단한다.
