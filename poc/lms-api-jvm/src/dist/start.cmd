@@ -1,7 +1,10 @@
 @echo off
 setlocal
 
-rem Android Studio에 포함된 JDK 21을 사용할 수 있으면 별도 JDK 설치가 필요 없다.
+rem Set Windows console to UTF-8 for Kotlin messages.
+chcp 65001 >nul
+
+rem Reuse the JDK bundled with Android Studio when JAVA_HOME is not set.
 if not defined JAVA_HOME (
   if exist "C:\Program Files\Android\Android Studio\jbr\bin\java.exe" (
     set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
