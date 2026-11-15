@@ -20,6 +20,16 @@ echo.
 set "JDK_PATH="
 if defined JAVA_HOME call :checkJdk "%JAVA_HOME%"
 if not defined JDK_PATH call :checkJdk "%ProgramFiles%\Android\Android Studio\jbr"
+if not defined JDK_PATH call :checkJdk "%LOCALAPPDATA%\Programs\Android Studio\jbr"
+if not defined JDK_PATH (
+  for /d %%J in ("%ProgramFiles%\Java\jdk-*") do call :checkJdk "%%~fJ"
+)
+if not defined JDK_PATH (
+  for /d %%J in ("%ProgramFiles%\Eclipse Adoptium\jdk-*") do call :checkJdk "%%~fJ"
+)
+if not defined JDK_PATH (
+  for /d %%J in ("%USERPROFILE%\.jdks\*") do call :checkJdk "%%~fJ"
+)
 if not defined JDK_PATH (
   for /f "delims=" %%J in ('where javac.exe 2^>nul') do (
     if not defined JDK_PATH call :checkJdk "%%~dpJ.."
@@ -31,7 +41,7 @@ if not defined JDK_PATH (
 )
 set "JAVA_HOME=%JDK_PATH%"
 set "PATH=%JAVA_HOME%\bin;%PATH%"
-echo Using Java 21: "%JAVA_HOME%"
+echo Using Java 17+ JDK: "%JAVA_HOME%"
 
 where curl.exe >nul 2>nul
 if errorlevel 1 (
@@ -128,7 +138,7 @@ exit /b 1
 
 :checkJdk
 if not exist "%~1\bin\javac.exe" exit /b 0
-"%~1\bin\javac.exe" -version 2>&1 | findstr /b /c:"javac 21" >nul
+"%~1\bin\javac.exe" -version 2>&1 | findstr /r /b /c:"javac 1[7-9]" /c:"javac 2[0-9]" >nul
 if errorlevel 1 exit /b 0
 set "JDK_PATH=%~1"
 exit /b 0
