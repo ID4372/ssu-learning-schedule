@@ -38,3 +38,39 @@ gradle test --no-daemon
 4. ssuMCP REST 운영 경로와 접근조건 별도 검증
 
 실제 학교 계정 정보는 코드, GitHub Actions Secret, PR 댓글, 출력 로그, 공개 이슈에 저장하지 않는다.
+
+
+## 실계정 검증 — 본인 Windows PC에서만 수행
+
+> 이 단계는 **사용자 본인 인증이 필요한 별도 로컬 작업**이다. GitHub Actions에서는 비밀번호나 실제 학교 계정으로 로그인하지 않는다. 실행 전 공개 라이브러리 `chlwhdtn03/LMS-API`가 개인 개발자의 비공식 소프트웨어임을 이해하고 사용 여부를 판단한다.
+
+1. GitHub에서 [LMS API PoC workflow](../../.github/workflows/lms-api-poc.yml)의 **성공한 최신 실행**을 열고 **Artifacts → `ssu-lms-account-poc-windows`** ZIP을 다운로드한다. Actions는 코드와 라이브러리만 묶으며 자격 증명을 포함하지 않는다.
+2. ZIP을 압축 해제한다. 폴더 안에 `start.cmd`, `bin/`, `lib/`가 있어야 한다. 실계정이 저장된 파일을 만들지 않는다.
+3. Windows PowerShell에서 압축을 푼 폴더로 이동하고 `./start.cmd` 또는 `.\start.cmd`를 실행한다. Java 21이 없으면 Android Studio 설치 경로의 JBR을 우선 사용한다.
+4. **자기 자신의** LMS ID와 비밀번호를 콘솔에서 직접 입력한다. 비밀번호는 화면에 표시되지 않는다. 절대로 ChatGPT·GitHub·메신저·스크린샷으로 전송하지 않는다.
+5. 출력되는 학기 목록에서 현재 시험하려는 학기를 선택한 뒤 U-Saint 시간표 조회 학년도(기본 2026), 학기(기본 2)를 지정한다. 실제 학교 계정으로 **로그인 → 학기 → 할 일 목록 → 시간표**를 조회하고 로그아웃을 요청한다.
+6. 결과 중 `=== SHAREABLE_AGGREGATE_RESULT_BEGIN ===`과 `=== SHAREABLE_AGGREGATE_RESULT_END ===` **사이의 내용만** 복사해 검토한다. 예상치 못한 오류 로그, 학번, 과목명, 원본 JSON, 쿠키, 토큰, LMS URL, 비밀번호는 공유하지 않는다.
+
+### 확인되는 항목과 한계
+
+- 로그인과 학기 조회 성공 여부
+- LMS 과목 수, 수강 과목 권한 오류 수, 과제·동영상 항목 수
+- `due_date`, `submission_deadline` 값 존재 건수 및 서로 다른 건수
+- 과제 원문 URL·항목 식별자 존재 건수
+- 시간표의 수업 건수와 **과목명 기반 매칭 후보** 분포 (실제 LMS 과목 ID 동일성까지 입증하지 못함)
+- 원본 학교 사이트의 시간표·마감일과 데이터 일치 여부는 사용자가 직접 비교해야 한다.
+- 앱 기능/실기기 위젯/계정 전환 경합 테스트는 포함하지 않는다.
+
+**보안 유의:** 로컬 프로그램 자체는 원본 학사 데이터를 저장하거나 출력하지 않지만, 비공식 LMS-API 라이브러리는 인증을 위해 학교 시스템과 통신하며 프로세스 메모리에 세션·인증 값을 유지할 수 있다. 기본적인 신뢰·학교 규정 확인은 필요하다. 타인 계정을 사용하거나 우회 인증을 시도하지 않는다. 인증 실패 또는 timeout 시 응답·오류 전문을 공유하지 않는다.
+
+### 개발자가 로컬로 직접 패키징할 경우
+
+Java 21 및 Gradle 9.5.0이 있다면:
+
+```powershell
+cd poc/lms-api-jvm
+gradle test installDist --no-daemon
+.\build\install\ssu-lms-account-poc\start.cmd
+```
+
+**CI 성공은 실계정 로그인 성공의 증거가 아니다.** CI는 프로그램의 컴파일과 합성 입력 계약만 검사한다.
