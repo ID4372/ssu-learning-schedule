@@ -91,3 +91,24 @@ jobs:
           path: poc/lms-api-jvm/build/install/ssu-lms-account-poc/
           if-no-files-found: error
           retention-days: 7
+
+  windows-source-bootstrap:
+    name: Windows CMD source bootstrap (no login)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out PoC source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify source bootstrap on Windows without PowerShell scripts
+        working-directory: poc/lms-api-jvm
+        shell: cmd
+        run: call setup-and-run.cmd --build-only
