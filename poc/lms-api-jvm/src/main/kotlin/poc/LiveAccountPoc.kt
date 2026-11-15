@@ -10,6 +10,11 @@ import io.github.chlwhdtn03.data.Lms.Subject
 import io.github.chlwhdtn03.data.Lms.Term
 import io.github.chlwhdtn03.data.Lms.Timetable
 import io.github.chlwhdtn03.data.Lms.TodoList
+import java.io.Console
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -127,6 +132,15 @@ fun main() {
         )
         val todosResult = todoFuture.get(300, TimeUnit.SECONDS)
 
+        // getTodoList can exclude courses. Fetch the complete course roster separately.
+        val allCoursesFuture = CompletableFuture<LmsSubjectsResult>()
+        LmsApi.getSubjects(
+            term = selectedTerm,
+            loadingState = { _ -> },
+            completion = { result -> allCoursesFuture.complete(result) },
+        )
+        val allCoursesResult = allCoursesFuture.get(420, TimeUnit.SECONDS)
+
         val timetableFuture = CompletableFuture<LmsTimetableResult>()
         LmsApi.getTimetable(
             year = year,
@@ -137,21 +151,71 @@ fun main() {
         )
         val timetableResult = timetableFuture.get(180, TimeUnit.SECONDS)
 
+        println("=== LOCAL REVIEW ONLY — DO NOT SHARE THIS SECTION ===")
+        val selectedName = selectedTerm.name.orEmpty()
+        val sameSemester = selectedName.contains(year) && selectedName.contains(semester.nameKor)
+        println("Selected LMS term: " + selectedName)
+        println("Requested U-Saint term: " + year + " " + semester.nameKor)
+        if (!sameSemester) println("WARNING: selected LMS and U-Saint terms differ.")
+
+        val timetable = timetableResult.timetable
+        val mapping = if (allCoursesResult.success && timetableResult.success && timetable != null) {
+            reviewManualCourseMapping(console, allCoursesResult.subjects, timetable)
+        } else null
+        val deadlines = if (todosResult.success) {
+            reviewDeadlinesAndLinks(console, todosResult.subjects)
+        } else null
+        val activeVideo = if (todosResult.success) readDecision(
+            console, "공식 LMS에 현재 미완료이고 공개·마감 전인 동영상 강의가 있나요? [y/n/Enter=모름]: "
+        ) else "UNKNOWN"
+
         println("=== SHAREABLE_AGGREGATE_RESULT_BEGIN ===")
         println("LOGIN=PASS")
         println("TERMS=PASS")
         println("LMS_TODOS=" + if (todosResult.success) "PASS" else "FAIL")
+        println("LMS_FULL_SUBJECTS=" + if (allCoursesResult.success) "PASS" else "FAIL")
+        if (allCoursesResult.success) {
+            println("FULL_SUBJECT_COUNT=" + allCoursesResult.subjects.size)
+            println("FULL_SUBJECT_TERM_MISMATCH_COUNT=" +
+                allCoursesResult.subjects.count { selectedTerm.id != null && it.termId != selectedTerm.id })
+            println("FULL_SUBJECT_PERMISSION_FAILED_COUNT=" +
+                allCoursesResult.subjects.count { it.permissionFailed })
+        }
+        println("SELECTED_PERIODS_CONSISTENT=" + if (sameSemester) "YES" else "NO")
         println("USAINT_TIMETABLE=" + if (timetableResult.success && timetableResult.timetable != null) "PASS" else "FAIL")
 
         if (todosResult.success) {
             summarizeLearning(todosResult.subjects, selectedTerm)
         }
-        val timetable = timetableResult.timetable
         if (timetableResult.success && timetable != null) {
-            summarizeTimetable(timetable, if (todosResult.success) todosResult.subjects else null)
+            summarizeTimetable(timetable, if (allCoursesResult.success) allCoursesResult.subjects else null)
         }
-        println("MATCHING_VERDICT=NEEDS_MANUAL_REVIEW")
-        println("DEADLINE_SEMANTICS=NEEDS_MANUAL_REVIEW")
+        if (mapping != null) {
+            println("UNIQUE_TIMETABLE_COURSE_ENTRIES=" + mapping.uniqueCourses)
+            println("COURSES_CONFIRMED_MAPPED_LOCALLY=" + mapping.confirmed)
+            println("COURSES_CONFIRMED_NO_MAPPING=" + mapping.noMapping)
+            println("COURSES_NOT_REVIEWED=" + mapping.unknown)
+            println("SESSIONS_CONFIRMED_MAPPED_LOCALLY=" + mapping.confirmedSessions)
+        }
+        if (deadlines != null) {
+            println("DEADLINES_OFFICIAL_UI_CONFIRMED=" + deadlines.dateMatches)
+            println("DEADLINES_OFFICIAL_UI_MISMATCH=" + deadlines.dateMismatches)
+            println("DEADLINES_NOT_REVIEWED=" + deadlines.dateUnknown)
+            println("LINKS_LOCALLY_OPENED=" + deadlines.linkMatches)
+            println("LINKS_LOCALLY_FAILED=" + deadlines.linkMismatches)
+            println("LINKS_NOT_REVIEWED=" + deadlines.linkUnknown)
+            println("DUE_DATE_PARSED_WITH_OFFSET=" + deadlines.dueParsed)
+            println("DUE_DATE_UNPARSEABLE_OR_NO_OFFSET=" + deadlines.dueUnparseable)
+        }
+        println("OFFICIAL_LMS_ACTIVE_VIDEO_EXISTS=" + activeVideo)
+        println("MATCHING_VERDICT=" + if (mapping != null && mapping.unknown == 0 &&
+                mapping.noMapping == 0 && mapping.confirmed > 0 && sameSemester) {
+            "MANUALLY_CONFIRMED_ALL_ENTRIES"
+        } else "NEEDS_MANUAL_REVIEW")
+        println("DEADLINE_SEMANTICS=" + if (deadlines != null && deadlines.dateMismatches == 0 &&
+                deadlines.dateUnknown == 0 && deadlines.dateMatches > 0) {
+            "MANUALLY_CONFIRMED_FOR_RETURNED_TODOS"
+        } else "NEEDS_MANUAL_REVIEW")
         println("=== SHAREABLE_AGGREGATE_RESULT_END ===")
         println("위 구간만 복사해 공유하세요. 다른 로그나 로그인 정보는 공유하지 마세요.")
         println("시간표·마감일은 공식 학교 화면과 직접 비교해야 정확성을 확정할 수 있습니다.")
@@ -215,7 +279,7 @@ private fun summarizeLearning(subjects: List<Subject>, selectedTerm: Term) {
         }
     }
 
-    println("LMS_SUBJECT_COUNT=" + subjects.size)
+    println("TODO_SUBJECT_COUNT=" + subjects.size)
     println("LMS_TERM_MISMATCH_COUNT=" + invalidTermCount)
     println("LMS_PERMISSION_FAILED_SUBJECT_COUNT=" + permissionFailed)
     println("ASSIGNMENT_COUNT=" + assignmentCount)
@@ -273,3 +337,171 @@ private fun summarizeTimetable(timetable: Timetable, subjects: List<Subject>?) {
 private fun normalizeSubjectName(value: String): String {
     return value.lowercase(Locale.ROOT).replace(Regex("""\s+"""), "")
 }
+
+
+private data class ManualMapReview(
+    val uniqueCourses: Int,
+    val confirmed: Int,
+    val noMapping: Int,
+    val unknown: Int,
+    val confirmedSessions: Int,
+)
+
+/**
+ * TimetableCell has no LMS subject ID. Course-name matches are candidates only.
+ * The user can verify links on their PC without sharing any course names.
+ */
+private fun reviewManualCourseMapping(
+    console: Console,
+    fullSubjects: List<Subject>,
+    timetable: Timetable,
+): ManualMapReview {
+    println()
+    println("=== LOCAL course mapping (do not copy course names) ===")
+    println("Complete LMS course list (" + fullSubjects.size + "):")
+    for ((index, subject) in fullSubjects.withIndex()) {
+        println("  " + (index + 1) + ") " + subject.name + " / " + subject.professor)
+    }
+
+    val groups = timetable.items.groupBy {
+        normalizeSubjectName(it.subject) + "|" + normalizeSubjectName(it.professor)
+    }
+    var mapped = 0
+    var noMapping = 0
+    var unknown = 0
+    var covered = 0
+
+    for ((groupIndex, sessions) in groups.values.withIndex()) {
+        val session = sessions.first()
+        val candidates = fullSubjects.withIndex().filter {
+            normalizeSubjectName(it.value.name) == normalizeSubjectName(session.subject)
+        }
+        println()
+        println("U-Saint entry " + (groupIndex + 1) + "/" + groups.size +
+            ": " + session.subject + " / " + session.professor)
+        println("  schedule cells: " + sessions.size + ", exact-name candidates: " + candidates.size)
+        if (candidates.size == 1) {
+            println("  same-name LMS candidate: #" + (candidates.first().index + 1))
+        }
+        println("  Verify the correspondence using your official LMS/U-Saint screens.")
+        val answer = console.readLine(
+            "  confirmed LMS course number [1-" + fullSubjects.size +
+                ", 0=no counterpart, Enter=not reviewed]: "
+        )?.trim().orEmpty()
+        val chosen = answer.toIntOrNull()
+        when {
+            answer.isBlank() -> unknown++
+            chosen == 0 -> noMapping++
+            chosen != null && chosen in 1..fullSubjects.size -> {
+                mapped++
+                covered += sessions.size
+            }
+            else -> {
+                println("  Invalid number: counted as not reviewed.")
+                unknown++
+            }
+        }
+    }
+    return ManualMapReview(groups.size, mapped, noMapping, unknown, covered)
+}
+
+private data class DeadlineReview(
+    val dateMatches: Int,
+    val dateMismatches: Int,
+    val dateUnknown: Int,
+    val linkMatches: Int,
+    val linkMismatches: Int,
+    val linkUnknown: Int,
+    val dueParsed: Int,
+    val dueUnparseable: Int,
+)
+
+private val kstFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z", Locale.KOREAN)
+private val koreaZone: ZoneId = ZoneId.of("Asia/Seoul")
+
+private fun renderKst(raw: String): String? {
+    if (raw.isBlank()) return null
+    val instant = try {
+        OffsetDateTime.parse(raw).toInstant()
+    } catch (_: Exception) {
+        try {
+            Instant.parse(raw)
+        } catch (_: Exception) {
+            return null
+        }
+    }
+    return kstFormatter.format(instant.atZone(koreaZone))
+}
+
+/** Interactive local review. Titles, source URLs and raw timestamps are never logged to CI. */
+private fun reviewDeadlinesAndLinks(
+    console: Console,
+    todoSubjects: List<Subject>,
+): DeadlineReview {
+    println()
+    println("=== LOCAL deadline and link review (do not copy this section) ===")
+    println("Timezone-aware timestamps are displayed in Asia/Seoul.")
+    var match = 0
+    var mismatch = 0
+    var unknown = 0
+    var linkMatch = 0
+    var linkMismatch = 0
+    var linkUnknown = 0
+    var dueParsed = 0
+    var dueUnparseable = 0
+    var itemIndex = 0
+
+    for (subject in todoSubjects) {
+        for (item in subject.todoList) {
+            itemIndex++
+            println()
+            println("Item " + itemIndex + ": " + subject.name + " / " +
+                item.title + " (" + item.component_type + ")")
+            val due = item.due_date.trim()
+            val end = item.submission_deadline.orEmpty().trim()
+            println("  due_date: " + due.ifBlank { "(empty)" })
+            println("  submission_deadline: " + end.ifBlank { "(empty)" })
+            val dueKst = renderKst(due)
+            if (dueKst == null) {
+                dueUnparseable++
+                println("  Cannot convert due_date to KST (missing offset or invalid format).")
+            } else {
+                dueParsed++
+                println("  Due in Korea time: " + dueKst)
+            }
+            val endKst = renderKst(end)
+            if (endKst != null) println("  Submission closes in Korea time: " + endKst)
+
+            when (readDecision(
+                console, "  Matches the date/time shown by the official LMS? [y/n/Enter=unknown]: "
+            )) {
+                "YES" -> match++
+                "NO" -> mismatch++
+                else -> unknown++
+            }
+            if (!item.url.isNullOrBlank()) {
+                println("  Private URL (DO NOT SHARE): " + item.url)
+                when (readDecision(
+                    console, "  Does the URL open the correct LMS item? [y/n/Enter=unknown]: "
+                )) {
+                    "YES" -> linkMatch++
+                    "NO" -> linkMismatch++
+                    else -> linkUnknown++
+                }
+            } else {
+                linkUnknown++
+                println("  URL not available")
+            }
+        }
+    }
+    println("Reviewed " + itemIndex + " current todo entries.")
+    return DeadlineReview(match, mismatch, unknown, linkMatch, linkMismatch, linkUnknown, dueParsed, dueUnparseable)
+}
+
+private fun readDecision(console: Console, prompt: String): String =
+    when (console.readLine(prompt)?.trim()?.lowercase(Locale.ROOT)) {
+        "y", "yes" -> "YES"
+        "n", "no" -> "NO"
+        else -> "UNKNOWN"
+    }
