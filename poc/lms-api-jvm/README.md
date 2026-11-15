@@ -74,3 +74,33 @@ gradle test installDist --no-daemon
 ```
 
 **CI 성공은 실계정 로그인 성공의 증거가 아니다.** CI는 프로그램의 컴파일과 합성 입력 계약만 검사한다.
+
+## ZIP 다운로드가 Chrome에 의해 차단되는 경우: 소스에서 직접 실행
+
+Chrome/Windows 보안 기능을 끄거나 파일 차단을 우회하지 않는다. 이미 설치된 **Git**과 **Android Studio의 Java 21 JDK**를 활용해 GitHub에서 코드를 가져온 다음 **검토 가능한 로컬 스크립트**로 실행할 수 있다. `gradle` 명령을 전역 설치할 필요는 없다.
+
+PowerShell에서:
+
+```powershell
+cd "$env:USERPROFILE\Desktop"
+git clone --branch poc/lms-api-verification-20261115 --single-branch https://github.com/ID4372/ssu-learning-schedule.git
+cd .\ssu-learning-schedule\poc\lms-api-jvm
+.\setup-and-run.cmd
+```
+
+이미 같은 저장소 폴더가 있다면 재차 clone하지 말고 해당 저장소에서 `git fetch` 후 PoC 브랜치를 체크아웃한다. 다른 프로젝트의 미커밋 변경 사항이 있다면 먼저 보호한다.
+
+이 스크립트가 하는 일:
+
+1. Android Studio 설치 폴더, `JAVA_HOME` 또는 `PATH`에서 **Java 21 JDK**를 찾는다. 없으면 중단한다.
+2. Windows 사용자의 `%LOCALAPPDATA%\SSULmsPoc` 폴더에 **Gradle 9.5.0 공식 바이너리 ZIP**을 내려받는다.
+3. [Gradle 공식 SHA-256](https://gradle.org/release-checksums/) `553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746`와 일치하는지 검증하며, 불일치하면 실행을 거부한다.
+4. Gradle을 **사용자 프로필 내부에만 압축 해제**한다. 관리자 권한, Windows PATH 영구 수정, PowerShell 실행 정책 변경을 하지 않는다.
+5. 로컬 프로젝트에서 `test installDist --no-daemon`을 실행해 라이브러리 의존성을 받아 검증 프로그램을 컴파일한다.
+6. 빌드 성공 시 로컬 검증 프로그램을 실행한다. 계정은 화면에서 직접 입력하며 **원본 학사 데이터나 인증 값은 GitHub/CI로 전송하지 않는다**. 단, 비공식 LMS-API가 학교 서비스에 로그인하기 위해 네트워크를 사용하는 점은 동일하다.
+
+계정 검증을 시작하지 않고 **컴파일만** 하려면 `powershell -NoProfile -File .\setup-and-run.ps1 -BuildOnly`를 사용한다. PowerShell이 실행 정책 때문에 스크립트를 막는다면 정책을 임의로 우회하지 말고 표시된 오류를 확인한다.
+
+### 이 방법의 제한
+
+소스로 직접 빌드해도 외부 라이브러리 또는 코드의 안전성이 자동 보장되는 것은 아니다. Chrome의 차단 사유가 소스 코드만으로 해소되는 것도 아니다. 사용자는 실행 전 파일을 검토할 수 있으며, 학교 계정으로 로그인하는 단계는 사용자 본인의 선택이다.
