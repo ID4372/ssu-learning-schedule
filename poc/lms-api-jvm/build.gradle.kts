@@ -3,8 +3,16 @@ plugins {
     application
 }
 
+// Compile for Java 17 while allowing the build itself to run on an installed
+// JDK 17, 21, 23, etc. (no requirement to install a separate JDK 17).
 kotlin {
-    jvmToolchain(17)
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
 }
 
 application {
