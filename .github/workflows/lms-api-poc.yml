@@ -64,6 +64,22 @@ jobs:
         with:
           gradle-version: "9.5.0"
 
+      - name: Check local Windows bootstrap syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            'poc/lms-api-jvm/setup-and-run.ps1',
+            [ref]$tokens,
+            [ref]$parseErrors
+          )
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host 'Local bootstrap syntax valid'
+
       - name: Verify Maven artifact and package local-only account runner
         working-directory: poc/lms-api-jvm
         run: gradle test installDist --no-daemon
