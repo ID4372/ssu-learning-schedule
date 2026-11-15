@@ -64,6 +64,14 @@ jobs:
         with:
           gradle-version: "9.5.0"
 
-      - name: Resolve published LMS-API and run synthetic tests
+      - name: Verify Maven artifact and package local-only account runner
         working-directory: poc/lms-api-jvm
-        run: gradle test --no-daemon
+        run: gradle test installDist --no-daemon
+
+      - name: Upload offline Windows runner (no credentials included)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssu-lms-account-poc-windows
+          path: poc/lms-api-jvm/build/install/ssu-lms-account-poc/
+          if-no-files-found: error
+          retention-days: 7
