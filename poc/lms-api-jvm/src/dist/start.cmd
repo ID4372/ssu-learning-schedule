@@ -16,3 +16,6 @@ set "EXIT_CODE=%ERRORLEVEL%"
 if not "%EXIT_CODE%"=="0" echo PoC process exit code: %EXIT_CODE%
 
 endlocal
+
+rem Keep the console open when launched by double-click, including after errors.
+pause
