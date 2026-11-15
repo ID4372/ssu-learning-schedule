@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.4.0"
 }
 
+kotlin {
+    compilerOptions {
+        // Android Java 컴파일 타깃(17)과 Kotlin 바이트코드 타깃을 일치시킨다.
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 android {
     namespace = "poc.ssu.lms"
     compileSdk = 36
