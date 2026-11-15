@@ -2,10 +2,10 @@ package poc
 
 import io.github.chlwhdtn03.LmsApi
 import io.github.chlwhdtn03.data.Lms.DayOfWeek
-import io.github.chlwhdtn03.data.Lms.LmsLoginResult
-import io.github.chlwhdtn03.data.Lms.LmsSubjectsResult
-import io.github.chlwhdtn03.data.Lms.LmsTermsResult
-import io.github.chlwhdtn03.data.Lms.LmsTimetableResult
+import io.github.chlwhdtn03.LmsLoginResult
+import io.github.chlwhdtn03.LmsSubjectsResult
+import io.github.chlwhdtn03.LmsTermsResult
+import io.github.chlwhdtn03.LmsTimetableResult
 import io.github.chlwhdtn03.data.Lms.Term
 import io.github.chlwhdtn03.data.Lms.TimetableCell
 import io.github.chlwhdtn03.data.Lms.TodoList
