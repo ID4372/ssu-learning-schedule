@@ -1,9 +1,15 @@
 plugins {
     kotlin("jvm") version "2.4.0"
+    application
 }
 
 kotlin {
     jvmToolchain(21)
+}
+
+application {
+    mainClass = "poc.LiveAccountPocKt"
+    applicationName = "ssu-lms-account-poc"
 }
 
 dependencies {
