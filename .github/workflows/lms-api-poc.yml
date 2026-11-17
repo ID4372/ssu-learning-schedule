@@ -1,0 +1,151 @@
+name: LMS API PoC (no credentials)
+
+on:
+  pull_request:
+    paths:
+      - "poc/lms-api-jvm/**"
+      - ".github/workflows/lms-api-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lms-api-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upstream-jvm-tests:
+    name: Upstream parser and JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out pinned LMS-API upstream source
+        uses: actions/checkout@v4
+        with:
+          repository: chlwhdtn03/LMS-API
+          ref: 3e8b98685322ba03fc5c32693e8745cef8af6ff9
+          path: upstream
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run upstream tests without school credentials
+        working-directory: upstream
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :library:jvmTest --no-daemon
+
+  consumer-jvm-tests:
+    name: Public API and Maven artifact smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out app PoC
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Check local Windows bootstrap syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            'poc/lms-api-jvm/setup-and-run.ps1',
+            [ref]$tokens,
+            [ref]$parseErrors
+          )
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host 'Local bootstrap syntax valid'
+
+      - name: Verify Maven artifact and package local-only account runner
+        working-directory: poc/lms-api-jvm
+        run: gradle test installDist --no-daemon
+
+      - name: Upload offline Windows runner (no credentials included)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssu-lms-account-poc-windows
+          path: poc/lms-api-jvm/build/install/ssu-lms-account-poc/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-source-bootstrap:
+    name: Windows CMD source bootstrap (JDK ${{ matrix.java }}, no login)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # LMS-API 1.6.13 JVM classes use Java 21 bytecode (major 65).
+        java: ["21", "23"]
+    steps:
+      - name: Check out PoC source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Java ${{ matrix.java }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Verify source bootstrap on Windows without PowerShell scripts
+        working-directory: poc/lms-api-jvm
+        shell: cmd
+        run: call setup-and-run.cmd --build-only
+
+  windows-unsupported-jdk:
+    name: Windows CMD rejects JDK 17 before build (no login)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out PoC source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up unsupported Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Verify early rejection without fallback or false success
+        working-directory: poc/lms-api-jvm
+        shell: pwsh
+        run: |
+          $output = & cmd.exe /d /c 'call setup-and-run.cmd --build-only' 2>&1
+          $exitCode = $LASTEXITCODE
+          $text = $output -join "`n"
+          Write-Host $text
+          if ($exitCode -ne 1 -or $text -notmatch 'ERROR: JAVA_HOME must point to a working JDK 21 or newer') {
+            throw 'Unsupported JAVA_HOME must exit 1 with the JDK requirement.'
+          }
+          if ($text -match 'Using JDK|Building and testing|SUCCESS|Completed\.') {
+            throw 'Unsupported JDK must not start the build or report success.'
+          }
+          exit 0

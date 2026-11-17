@@ -1,0 +1,64 @@
+name: Public notice REST PoC (no credentials)
+
+on:
+  pull_request:
+    paths:
+      - "poc/public-notices/**"
+      - ".github/workflows/notices-rest-poc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-rest-smoke:
+    name: Verify public ssuMCP notice REST contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query public notice endpoints without a user session
+        env:
+          NOTICE_BASE_URL: https://ssumcp.duckdns.org
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          base_url = os.environ["NOTICE_BASE_URL"].rstrip("/")
+
+          def get_data(path):
+              request = Request(
+                  base_url + path,
+                  headers={"User-Agent": "ssu-learning-schedule-poc/1.0"},
+              )
+              with urlopen(request, timeout=25) as response:
+                  document = json.load(response)
+              if not isinstance(document, dict) or document.get("error") is not None:
+                  raise RuntimeError("Public REST returned an error envelope")
+              if not isinstance(document.get("data"), dict):
+                  raise RuntimeError("Public REST did not include the expected data object")
+              return document["data"]
+
+          categories = get_data("/api/notices/categories")
+          category_list = categories.get("categories")
+          if not isinstance(category_list, list):
+              raise RuntimeError("Missing categories array")
+          print("categories: OK; count =", len(category_list))
+
+          notices = get_data("/api/notices?page=1")
+          items = notices.get("items")
+          if not isinstance(items, list):
+              raise RuntimeError("Missing notice items array")
+          if not isinstance(notices.get("currentPage"), int):
+              raise RuntimeError("Missing currentPage")
+          if not isinstance(notices.get("totalPages"), int):
+              raise RuntimeError("Missing totalPages")
+          for item in items:
+              if not isinstance(item, dict) or not isinstance(item.get("title"), str):
+                  raise RuntimeError("Notice item has no usable title")
+              if not isinstance(item.get("link"), str):
+                  raise RuntimeError("Notice item has no source link")
+          print("notices: OK; page =", notices["currentPage"], "; count =", len(items))
+          # Titles, links, trace IDs, personal information and raw responses are not logged.
+          PY
