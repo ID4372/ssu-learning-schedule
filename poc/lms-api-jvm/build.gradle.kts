@@ -3,16 +3,20 @@ plugins {
     application
 }
 
-// Compile for Java 17 while allowing the build itself to run on an installed
-// JDK 17, 21, 23, etc. (no requirement to install a separate JDK 17).
+// The published LMS-API JVM artifact contains Java 21 classes (major 65).
+// A lower consumer target cannot make that dependency run on Java 17.
+require(JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)) {
+    "LMS-API 1.6.13 JVM PoC requires JDK 21 or newer. Check JAVA_HOME."
+}
+
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    options.release.set(17)
+    options.release.set(21)
 }
 
 application {
@@ -31,4 +35,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    testLogging {
+        // Credential-free synthetic tests only; expose the complete load failure.
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

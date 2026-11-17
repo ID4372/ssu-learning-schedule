@@ -5,7 +5,7 @@
 우리 Android 프로젝트에 LMS-API를 적용하기 전에 **공개 배포물의 의존성 해결, 공개 API 시그니처, 필수 데이터 모델**을 검증한다. **실제 숭실대학교 로그인이나 서버 응답의 정상 동작을 증명하는 테스트가 아니다.**
 
 - 의존성: `io.github.chlwhdtn03:lms:1.6.13` (공식 README 기준)
-- Kotlin JVM: `2.4.0`, Java: `21`, Gradle: `9.5.0` (검증 환경; 앱 프로젝트 전체의 버전 확정이 아님)
+- Kotlin JVM: `2.4.0`, Java 실행·컴파일 기준: **JDK 21 이상**, Gradle: `9.5.0` (Windows CMD 검증: JDK 21·23; 앱 프로젝트 전체의 버전 확정이 아님)
 - 컴파일 시 공개 API: `loginLMS`, `getTerms`, `getTodoList`, `getTimetable`
 - 합성 데이터: `TodoList`의 유형·마감일·링크·식별자, `TimetableCell`의 요일·시간·강의실
 - 실제 계정·비밀번호·토큰·쿠키가 필요한 테스트 **없음**
@@ -13,7 +13,7 @@
 
 ## 재현 방법
 
-Java 21, Gradle 9.5.0을 설치한 환경:
+JDK 21 이상, Gradle 9.5.0을 설치한 환경:
 
 ```bash
 cd poc/lms-api-jvm
@@ -21,6 +21,8 @@ gradle test --no-daemon
 ```
 
 [GitHub Actions](../../.github/workflows/lms-api-poc.yml)은 이 소비자 테스트와 함께 공개 LMS-API 저장소의 `./gradlew :library:jvmTest`도 실행하도록 구성한다. 업스트림 저장소는 재현 가능하도록 특정 커밋에 고정한다. 별도 자격 증명은 전달하지 않는다.
+
+**JDK 17·20은 지원하지 않는다.** LMS-API 1.6.13의 JVM 배포물은 Java 21 바이트코드(major 65)를 포함한다. 소비자 코드의 JVM 타깃만 낮춰서는 실행할 수 없다. `JAVA_HOME`을 지정한 경우 CMD·PowerShell 스크립트는 해당 경로의 Java 실행 파일과 컴파일러가 모두 21 이상인지 검사하고, 호환되지 않으면 다른 JDK로 조용히 전환하지 않고 실패한다. `JAVA_HOME`이 없을 때만 설치 경로를 검색한다. [실패 원인·배포물 조사·검증 결과](./JDK_COMPATIBILITY.md)를 참고한다.
 
 ## 성공 판정 범위
 
@@ -46,7 +48,7 @@ gradle test --no-daemon
 
 1. GitHub에서 [LMS API PoC workflow](../../.github/workflows/lms-api-poc.yml)의 **성공한 최신 실행**을 열고 **Artifacts → `ssu-lms-account-poc-windows`** ZIP을 다운로드한다. Actions는 코드와 라이브러리만 묶으며 자격 증명을 포함하지 않는다.
 2. ZIP을 압축 해제한다. 폴더 안에 `start.cmd`, `bin/`, `lib/`가 있어야 한다. 실계정이 저장된 파일을 만들지 않는다.
-3. Windows PowerShell에서 압축을 푼 폴더로 이동하고 `./start.cmd` 또는 `.\start.cmd`를 실행한다. Java 21이 없으면 Android Studio 설치 경로의 JBR을 우선 사용한다.
+3. Windows PowerShell에서 압축을 푼 폴더로 이동하고 `./start.cmd` 또는 `.\start.cmd`를 실행한다. JDK 21 이상이 필요하며 Android Studio의 JBR도 실제 버전을 확인한다. 오래된 JDK를 가리키는 `JAVA_HOME`은 먼저 수정한다.
 4. **자기 자신의** LMS ID와 비밀번호를 콘솔에서 직접 입력한다. 비밀번호는 화면에 표시되지 않는다. 절대로 ChatGPT·GitHub·메신저·스크린샷으로 전송하지 않는다.
 5. 출력되는 학기 목록에서 현재 시험하려는 학기를 선택한 뒤 U-Saint 시간표 조회 학년도(기본 2026), 학기(기본 2)를 지정한다. 실제 학교 계정으로 **로그인 → 학기 → 할 일 목록 → 시간표**를 조회하고 로그아웃을 요청한다.
 6. 결과 중 `=== SHAREABLE_AGGREGATE_RESULT_BEGIN ===`과 `=== SHAREABLE_AGGREGATE_RESULT_END ===` **사이의 내용만** 복사해 검토한다. 예상치 못한 오류 로그, 학번, 과목명, 원본 JSON, 쿠키, 토큰, LMS URL, 비밀번호는 공유하지 않는다.
@@ -65,7 +67,7 @@ gradle test --no-daemon
 
 ### 개발자가 로컬로 직접 패키징할 경우
 
-Java 21 및 Gradle 9.5.0이 있다면:
+JDK 21 이상 및 Gradle 9.5.0이 있다면:
 
 ```powershell
 cd poc/lms-api-jvm
@@ -77,7 +79,7 @@ gradle test installDist --no-daemon
 
 ## ZIP 다운로드가 Chrome에 의해 차단되는 경우: 소스에서 직접 실행
 
-Chrome/Windows 보안 기능을 끄거나 파일 차단을 우회하지 않는다. 이미 설치된 **Git**과 **Android Studio의 Java 21 JDK**를 활용해 GitHub에서 코드를 가져온 다음 **검토 가능한 로컬 스크립트**로 실행할 수 있다. `gradle` 명령을 전역 설치할 필요는 없다.
+Chrome/Windows 보안 기능을 끄거나 파일 차단을 우회하지 않는다. 이미 설치된 **Git**과 **JDK 21 이상**을 활용해 GitHub에서 코드를 가져온 다음 **검토 가능한 로컬 스크립트**로 실행할 수 있다. `gradle` 명령을 전역 설치할 필요는 없다.
 
 PowerShell에서:
 
@@ -92,7 +94,7 @@ cd .\ssu-learning-schedule\poc\lms-api-jvm
 
 이 스크립트가 하는 일:
 
-1. Android Studio 설치 폴더, `JAVA_HOME` 또는 `PATH`에서 **Java 21 JDK**를 찾는다. 없으면 중단한다.
+1. `JAVA_HOME`을 우선 검증하고, 미지정 시 Android Studio 설치 폴더 등에서 **JDK 21 이상**을 찾는다. 실행 파일·컴파일러가 없거나 호환되지 않으면 중단한다.
 2. Windows 사용자의 `%LOCALAPPDATA%\SSULmsPoc` 폴더에 **Gradle 9.5.0 공식 바이너리 ZIP**을 내려받는다.
 3. [Gradle 공식 SHA-256](https://gradle.org/release-checksums/) `553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746`와 일치하는지 검증하며, 불일치하면 실행을 거부한다.
 4. Gradle을 **사용자 프로필 내부에만 압축 해제**한다. 관리자 권한, Windows PATH 영구 수정, PowerShell 실행 정책 변경을 하지 않는다.
@@ -116,6 +118,6 @@ cd .\poc\lms-api-jvm
 .\setup-and-run.cmd
 ```
 
-이 배치 파일은 명시적으로 고정한 Gradle 9.5.0 바이너리를 공식 주소에서 `curl.exe`로 내려받고, `certutil.exe`로 [공식 SHA-256](https://gradle.org/release-checksums/)과 대조해 일치하는 경우에만 Windows 기본 `tar.exe`로 압축을 푼다. Android Studio JBR 또는 `JAVA_HOME`의 Java 21을 사용하며, 프로그램을 **로컬에서 빌드**한다. 모든 작업은 사용자 폴더 안에서 수행되고 관리자 권한, 시스템 PATH 변경, PowerShell 정책 변경은 없다.
+이 배치 파일은 명시적으로 고정한 Gradle 9.5.0 바이너리를 공식 주소에서 `curl.exe`로 내려받고, `certutil.exe`로 [공식 SHA-256](https://gradle.org/release-checksums/)과 대조해 일치하는 경우에만 Windows 기본 `tar.exe`로 압축을 푼다. JDK 21 이상을 검증한 뒤 프로그램을 **로컬에서 빌드**한다. 모든 작업은 사용자 폴더 안에서 수행되고 관리자 권한, 시스템 PATH 변경, PowerShell 정책 변경은 없다.
 
 테스트만 할 때는 `setup-and-run.cmd --build-only`를 사용한다. 여전히 GitHub에 자격증명을 업로드하거나 강제로 파일 차단을 해제하지 않는다. CMD 파일도 실행 전에 소스를 검토하고, PC의 보안 도구가 별도로 차단한다면 메시지를 확인한 후 중단한다.

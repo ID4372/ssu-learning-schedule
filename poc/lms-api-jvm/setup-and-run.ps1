@@ -17,20 +17,20 @@ $zipPath = Join-Path $cacheRoot "gradle-$version-bin.zip"
 $gradlePath = Join-Path $cacheRoot "gradle-$version\bin\gradle.bat"
 $projectRoot = $PSScriptRoot
 
-function Assert-Jdk21 {
+function Assert-SupportedJdk {
     $candidates = New-Object System.Collections.Generic.List[string]
 
-    # Android Studio installs a bundled JDK on current Windows releases.
-    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-        $candidates.Add((Join-Path $env:ProgramFiles "Android\Android Studio\jbr"))
-    }
+    # Honor an explicit JAVA_HOME rather than silently selecting another JDK.
     if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
         $candidates.Add($env:JAVA_HOME)
-    }
-
-    $javac = Get-Command "javac.exe" -ErrorAction SilentlyContinue
-    if ($null -ne $javac) {
-        $candidates.Add((Split-Path (Split-Path $javac.Source -Parent) -Parent))
+    } else {
+        if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+            $candidates.Add((Join-Path $env:ProgramFiles "Android\Android Studio\jbr"))
+        }
+        $javac = Get-Command "javac.exe" -ErrorAction SilentlyContinue
+        if ($null -ne $javac) {
+            $candidates.Add((Split-Path (Split-Path $javac.Source -Parent) -Parent))
+        }
     }
 
     foreach ($jdk in $candidates) {
@@ -43,14 +43,19 @@ function Assert-Jdk21 {
         # javac writes its version to stdout, avoiding stderr redirection errors.
         $compilerVersion = (& $compiler -version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0) { continue }
-        if ($compilerVersion -match "^javac\s+21(?:\.|\s|$)") {
+        if ($compilerVersion -notmatch "^javac\s+(\d+)(?:\.|\s|$)" -or [int]$Matches[1] -lt 21) {
+            continue
+        }
+        $runtimeVersion = (& $java --version | Out-String)
+        if ($LASTEXITCODE -ne 0) { continue }
+        if ($runtimeVersion -match '^(?:openjdk|java)\s+(\d+)(?:\.|\s|-)' -and [int]$Matches[1] -ge 21) {
             $env:JAVA_HOME = $jdk
             $env:PATH = (Join-Path $jdk "bin") + ";" + $env:PATH
-            Write-Host "Using Java 21 JDK: $jdk"
+            Write-Host "Using JDK 21 or newer: $jdk"
             return
         }
     }
-    throw "A Java 21 JDK was not found. Open Android Studio or install Java 21, then retry. Nothing was installed."
+    throw "A working JDK 21 or newer is required. Java 17/20 are not supported. Check JAVA_HOME. Nothing was installed."
 }
 
 function Install-VerifiedGradle {
@@ -87,7 +92,7 @@ function Install-VerifiedGradle {
 Write-Host "SSU LMS PoC: source build and local-only verification"
 Write-Host "Project: $projectRoot"
 Write-Host "No administrator access or global Gradle installation is required."
-Assert-Jdk21
+Assert-SupportedJdk
 Install-VerifiedGradle
 
 Write-Host "Building the published LMS-API consumer from source..."
