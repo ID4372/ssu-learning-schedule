@@ -1,0 +1,26 @@
+# Local IDE and machine configuration
+.idea/
+*.iml
+local.properties
+.local/
+
+# Gradle / Kotlin and Android build outputs
+.gradle/
+.kotlin/
+**/build/
+.cxx/
+.externalNativeBuild/
+*.apk
+*.aab
+
+# Signing and local credentials
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# OS and alternate worktrees
+.DS_Store
+Thumbs.db
+.worktrees/

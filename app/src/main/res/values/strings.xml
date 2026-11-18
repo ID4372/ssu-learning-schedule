@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">숭실 학습 일정</string>
+    <string name="bootstrap_title">학습 일정을 한눈에</string>
+    <string name="bootstrap_description">수업과 학습 일정을 확인할 공간을 준비하고 있어요.</string>
+</resources>
