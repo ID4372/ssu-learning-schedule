@@ -13,7 +13,7 @@ package kr.ac.ssu.learningschedule.core.domain.model
  *
  * ### 경계 및 동등성·동일성 정책
  * - 비밀번호, 인증 토큰/쿠키, 관심 공지 분야 선호는 이 클래스의 속성이 아니며 추가하지 않는다.
- * - 불변 값 기반 `data class`로 정의하며, 보유 학기 목록은 방어적 불변 복사본(`toList()`)으로 보관한다.
+ * - `data class`로 정의하고 생성 시 보유 학기 목록이 비지 않았는지 검증한다. 목록의 방어적 복사는 수행하지 않으므로, 호출자는 외부에서 변경되는 컬렉션을 공유하지 않아야 한다.
  * - 연관 방향은 `Student -> Semester -> Subject` 단방향 계층으로 구성하여 순환 참조(`equals`/`hashCode`/`toString` 무한 재귀)가 발생하지 않는다.
  */
 data class Student(
