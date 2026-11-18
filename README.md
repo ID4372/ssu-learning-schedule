@@ -1,5 +1,12 @@
 # ssu-learning-schedule
 
+## Android 프로젝트
+
+- [Android 빌드 환경 및 실행 안내](docs/implementation/android-build-environment.md) — 단일 `:app`, JDK 17, 고정 도구 버전, SDK 설치·빌드·기동 명령
+- [M0.2 로컬 검증 기록](docs/verification/03_M0_2_Android_빌드_검증.md) — 빌드·앱 기동 결과와 M0.3 인계 범위
+
+저장소 루트에서 `./gradlew.bat assembleDebug`(Windows) 또는 `sh ./gradlew assembleDebug`(macOS/Linux)를 실행합니다. JDK 17과 Android SDK 설정은 위 안내를 참고하세요. `poc/`는 별도 검증 프로젝트입니다.
+
 ## 설계 문서
 
 - [화면설계서 V2 (9개 화면)](docs/ux/screen-specs/README.md) — 화면별 이미지와 기능 명세 (1차 개발 기준본)
