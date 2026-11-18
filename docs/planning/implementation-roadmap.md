@@ -16,10 +16,11 @@
 
 ## 선행 검증 및 주의사항
 
-- PoC PR [#1](https://github.com/ID4372/ssu-learning-schedule/pull/1)은 검증용 별도 브랜치이며 `main`으로 자동 병합하지 않는다.
+- PoC PR [#1](https://github.com/ID4372/ssu-learning-schedule/pull/1)은 2026-11-17 `main`에 병합되었다. JVM PoC의 최소 JDK는 21이며 Linux JDK 21·Windows CMD JDK 21/23 및 JDK 17 사전 거부 CI가 통과했다. 실제 앱 구현·Android 실기기 검증 완료를 의미하지 않는다.
 - 사용자 제공 익명 최종 집계: 7개 LMS 과목, 15개 시간표 세션, 2개 과제 마감 공식 UI 대조 일치. 자동 이름 매칭 0/15, 사용자 수동 확인 15/15. 이는 **범용 자동 식별자 매핑을 입증하지 않는다**.
 - 공식 LMS에 활성 영상이 있으나 TODO 결과는 영상 0건이므로 M2.1에서 원인과 지원 범위를 다시 검증한다.
 - 실계정 PoC 성공 ≠ Android 실기기/인증 복원/백그라운드 동기화 성공.
+- M0.1 산출물: [개발 기준·PoC 검증 결과 인계](../verification/02_M0_1_PoC_인계.md). 사용자 최종 익명 집계, 과거 CI와 이번 문서 검증, 후속 미검증 범위를 구분한다. 앱 기능 및 M0 전체 완료를 뜻하지 않는다.
 
 ## 추적 체계
 
