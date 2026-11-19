@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Optional compile-only API probe, additional to the production LMS integration.
+val verifyLmsCompatibility = providers.gradleProperty("verifyLmsCompatibility").orNull == "true"
+
 android {
     namespace = "kr.ac.ssu.learningschedule"
     compileSdk = 36
@@ -28,6 +31,13 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Duplicate OSGi descriptors from BC/jspecify; Android does not use the OSGi runtime.
+    packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+
+    if (verifyLmsCompatibility) {
+        sourceSets.getByName("main").java.srcDir("src/lmsCompatibility/kotlin")
+    }
 }
 
 kotlin {
@@ -38,6 +48,10 @@ kotlin {
 }
 
 dependencies {
+    implementation("io.github.chlwhdtn03:lms:1.6.13")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     coreLibraryDesugaring(libs.android.desugar.jdk.libs)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -48,6 +62,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit4)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.navigation.testing)

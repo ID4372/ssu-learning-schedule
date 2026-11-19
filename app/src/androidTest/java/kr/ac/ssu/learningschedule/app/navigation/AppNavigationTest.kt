@@ -32,10 +32,12 @@ class AppNavigationTest {
     private lateinit var navController: TestNavHostController
 
     @Test
-    fun firstLaunchShowsLoginWithoutWorkingAuthentication() {
+    fun firstLaunchShowsEmptyLoginAndSeparatePreview() {
         launch()
         assertDestination(AppDestination.LOGIN)
-        compose.onNodeWithText("로그인 (준비 중)").assertIsNotEnabled()
+        compose.onNode(hasText("로그인") and hasClickAction()).assertIsNotEnabled()
+        compose.onNodeWithText("학번").assertIsDisplayed()
+        compose.onNodeWithText("비밀번호").assertIsDisplayed()
         compose.onNodeWithText("화면 이동 미리보기").assertIsDisplayed()
         compose.onNodeWithText("홈").assertDoesNotExist()
     }

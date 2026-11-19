@@ -1,0 +1,122 @@
+package kr.ac.ssu.learningschedule.feature.account.data.repository
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kr.ac.ssu.learningschedule.feature.account.data.integration.AuthDataSource
+import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthFailure
+import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
+import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthState
+import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthStatus
+import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthRepository
+
+/**
+ * One instance per process. App state changes and callback acceptance share the same lock.
+ * Logout invalidates access first, then waits for any uncancellable LMS login to finish
+ * before clearing its singleton session. New logins cannot overtake that cleanup barrier.
+ */
+class AuthRepositoryImpl(private val source: AuthDataSource) : AuthRepository {
+    private val lock = Any()
+    private val mutableState = MutableStateFlow(AuthState())
+    override val state = mutableState.asStateFlow()
+    private var activeLogin: Long? = null
+    private var cleanupSequence = 0L
+    private var activeCleanup: Long? = null
+
+    override fun login(studentNumber: String, password: String) {
+        val identity = studentNumber.trim()
+        val requestGeneration = synchronized(lock) {
+            val current = mutableState.value
+            if (activeLogin != null || current.isCleaningUp || current.status == AuthStatus.AUTHENTICATED) {
+                return
+            }
+            if (identity.isBlank() || password.isBlank()) {
+                mutableState.value = current.copy(failure = AuthFailure.INPUT_REQUIRED)
+                return
+            }
+            val nextGeneration = current.generation + 1
+            activeLogin = nextGeneration
+            mutableState.value = AuthState(AuthStatus.SIGNING_IN, nextGeneration)
+            nextGeneration
+        }
+        try {
+            source.login(identity, password) { failure ->
+                completeLogin(requestGeneration, identity, failure)
+            }
+        } catch (_: Exception) {
+            completeLogin(requestGeneration, identity, AuthFailure.SERVICE)
+        }
+    }
+
+    override fun logout() {
+        invalidate(null, null)
+    }
+
+    override fun expire(expectedGeneration: Long) {
+        invalidate(expectedGeneration, AuthFailure.EXPIRED)
+    }
+
+    private fun invalidate(expectedGeneration: Long?, failure: AuthFailure?) {
+        synchronized(lock) {
+            val current = mutableState.value
+            if (expectedGeneration != null &&
+                (current.status != AuthStatus.AUTHENTICATED || current.generation != expectedGeneration)) {
+                return
+            }
+            mutableState.value = AuthState(
+                generation = current.generation + 1,
+                isCleaningUp = true,
+                failure = failure
+            )
+        }
+        startCleanupIfReady()
+    }
+
+    private fun completeLogin(generation: Long, identity: String, failure: AuthFailure?) {
+        synchronized(lock) {
+            // Also rejects duplicate callbacks after a subsequent login has started.
+            if (activeLogin != generation) {
+                return
+            }
+            activeLogin = null
+            val current = mutableState.value
+            if (current.generation == generation) {
+                mutableState.value = if (failure == null) {
+                    AuthState(AuthStatus.AUTHENTICATED, generation, AuthSession(identity, generation))
+                } else {
+                    AuthState(generation = generation, isCleaningUp = true, failure = failure)
+                }
+            }
+        }
+        startCleanupIfReady()
+    }
+
+    private fun startCleanupIfReady() {
+        val cleanup = synchronized(lock) {
+            if (!mutableState.value.isCleaningUp || activeLogin != null || activeCleanup != null) {
+                return
+            }
+            cleanupSequence += 1
+            activeCleanup = cleanupSequence
+            cleanupSequence
+        }
+        try {
+            source.logout { success -> completeCleanup(cleanup, success) }
+        } catch (_: Exception) {
+            completeCleanup(cleanup, false)
+        }
+    }
+
+    private fun completeCleanup(cleanup: Long, success: Boolean) {
+        synchronized(lock) {
+            if (activeCleanup != cleanup) {
+                return
+            }
+            activeCleanup = null
+            val current = mutableState.value
+            mutableState.value = current.copy(
+                isCleaningUp = !success,
+                failure = if (success) current.failure else AuthFailure.CLEANUP
+            )
+        }
+    }
+}
