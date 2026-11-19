@@ -1,9 +1,107 @@
 package kr.ac.ssu.learningschedule.feature.notice.presentation.list
 
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
 import kr.ac.ssu.learningschedule.core.ui.PreparationContent
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.*
 
 @Composable
 internal fun NoticeListScreen() {
+    // Unauthenticated debug navigation remains an explicitly data-free preview.
     PreparationContent("학교 공지는 아직 조회하지 않았습니다. 분야 필터·정렬·원문 연결은 준비 중입니다.")
+}
+
+@Composable
+internal fun LiveNoticeListScreen(model: NoticeListViewModel = appNoticeViewModel()) {
+    val state by model.uiState.collectAsStateWithLifecycle()
+    NoticeListContent(state, model::refresh)
+}
+
+@Composable
+internal fun NoticeListContent(state: NoticeSnapshot, onRefresh: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("학교 공지 · SCATCH", style = MaterialTheme.typography.titleLarge)
+                Text("지원 출처: scatch.ssu.ac.kr")
+                Text("전체 분야 · ${state.scope.page}페이지 · 서버 기본 페이지 크기")
+                state.page?.let { Text("서버가 보고한 페이지: ${it.currentPage} / ${it.totalPages}") }
+                Text("현재 페이지의 일부 결과입니다. 전체 공지 이력을 의미하지 않습니다.",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("마지막 원본 조회 성공: ${state.succeededAt?.let(::noticeTime) ?: "기록 없음"}")
+                Button(onClick = onRefresh, enabled = !state.isRefreshing,
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
+                if (state.isRefreshing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = "학교 공지 조회 중" })
+                    Text("학교 공지를 조회하고 있습니다.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                noticeMessage(state)?.let {
+                    Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (state.status in noticeFailures) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                }
+                if (state.notices.isNotEmpty()) Text("기기에 저장된 공지 ${state.notices.size}건")
+            }
+        }
+        items(state.notices, key = { it.key.cacheKey }) { identified ->
+            val notice = identified.notice
+            // Non-clickable until M3.4. Text remains selectable by accessibility services.
+            Card(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(notice.title, style = MaterialTheme.typography.titleMedium)
+                    Text("출처: SCATCH · ${notice.source}")
+                    Text("게시일: ${notice.postedDate}")
+                    Text("분야: ${notice.categories.joinToString(" · ") { it.name }}")
+                    Text(notice.dueAt?.let { "마감: ${noticeTime(it)}" } ?: "마감: 정보 없음")
+                }
+            }
+        }
+    }
+}
+
+private val noticeFailures = setOf(NoticeStatus.NETWORK_ERROR, NoticeStatus.SERVICE_ERROR,
+    NoticeStatus.INVALID_RESPONSE, NoticeStatus.STORAGE_ERROR)
+
+internal fun noticeMessage(state: NoticeSnapshot): String? = when {
+    state.status == NoticeStatus.STORAGE_ERROR -> "기기 저장소를 읽거나 갱신하지 못했습니다. 새로고침으로 재시도해 주세요."
+    state.status == NoticeStatus.INVALID_RESPONSE -> "불완전한 공지 응답입니다. 이전 성공 캐시와 시각을 유지합니다. 새로고침으로 재시도해 주세요."
+    state.status == NoticeStatus.NETWORK_ERROR || state.status == NoticeStatus.SERVICE_ERROR ->
+        if (state.succeededAt != null) "공지 조회에 실패했습니다. 이전 성공 캐시와 시각을 표시합니다. 새로고침으로 재시도해 주세요."
+        else "공지 조회에 실패했습니다. 저장된 성공 기록이 없습니다. 새로고침으로 재시도해 주세요."
+    state.succeededAt != null && state.notices.isEmpty() -> "이 조회 범위에 공지가 없습니다. (정상 0건)"
+    state.status == null && !state.isRefreshing -> "아직 조회한 공지가 없습니다."
+    else -> null
+}
+
+private fun noticeTime(time: Instant): String = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    .withZone(ZoneId.of("Asia/Seoul")).format(time) + " KST"
+
+@Composable
+private fun appNoticeViewModel(): NoticeListViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(NoticeListViewModel::class.java))
+                return NoticeListViewModel(application.noticeRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
 }

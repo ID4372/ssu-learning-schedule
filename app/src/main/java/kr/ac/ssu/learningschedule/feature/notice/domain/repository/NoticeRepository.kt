@@ -20,7 +20,7 @@ data class IdentifiedNotice(val key: NoticeKey, val notice: Notice)
 data class NoticePage(val currentPage: Int, val totalPages: Int) {
     val isSingleReportedPage: Boolean get() = currentPage == 1 && totalPages == 1
 }
-enum class NoticeStatus { LOADING, SUCCESS, EMPTY, NETWORK_ERROR, SERVICE_ERROR, INVALID_RESPONSE }
+enum class NoticeStatus { LOADING, SUCCESS, EMPTY, NETWORK_ERROR, SERVICE_ERROR, INVALID_RESPONSE, STORAGE_ERROR }
 enum class NoticeProblem { MALFORMED_JSON, ENVELOPE, PAGINATION, REQUIRED_FIELD, URL, DATE, UNVERIFIED_DEADLINE, CONFLICTING_DUPLICATE }
 data class NoticeIssue(val row: Int?, val problem: NoticeProblem)
 data class NoticeResult(
@@ -44,4 +44,7 @@ interface NoticeRepository {
     /** Cold, request-local flow: concurrent/reversed responses cannot overwrite another scope. No cache. */
     fun fetch(scope: NoticeScope = NoticeScope()): Flow<NoticeResult>
     suspend fun fetchCategories(): NoticeCategoriesResult
+    /** Independent of LMS authentication/semester. S02 may observe the same scope as S07. */
+    fun observe(scope: NoticeScope = NoticeScope()): Flow<NoticeSnapshot>
+    suspend fun refresh(scope: NoticeScope = NoticeScope())
 }
