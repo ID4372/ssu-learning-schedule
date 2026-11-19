@@ -102,7 +102,7 @@ python docs/verification/m3_1_public_rest_smoke.py
 .\gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=kr.ac.ssu.learningschedule.feature.notice.PublicNoticeSmokeTest' '-Pandroid.testInstrumentationRunnerArguments.noticeLiveSmoke=true'
 ```
 
-## 5. 자동 검증 결과
+## 5. 최신 main 통합 전 자동 검증 결과
 
 최종 실행 결과는 아래 표에 기록한다. 초기 JDK 17 자동 탐색 실패는 Worktree의 Git 제외 `.local`에 Temurin 17.0.21+9를 준비하고 해당 프로세스의 `JAVA_HOME`만 지정하여 해소했다. Gradle/SDK 공통 설정 파일을 바꾸지 않았다. SDK 36, Gradle 8.13, 기존 AGP 8.11.1/Kotlin 2.4.0 구성이다.
 
@@ -130,6 +130,69 @@ Fake JVM 테스트는 정상 목록/0건, 연결 실패/타임아웃, HTTP 오�
 - M3.4: 검증된 `originalUrl`의 외부 브라우저 이동과 실행 실패 처리를 추가한다.
 - M1.5: `app/build.gradle.kts` 의존성 블록만 충돌 가능. `core/database/`, 시간표 Repository/Entity, Subject 저장, 로그아웃, 동기화, 앱 초기화에는 변경 없음.
 
-변경은 공지 Integration/Data/Domain 5개 Kotlin 파일, JVM 테스트 2개, opt-in Android 테스트 1개, 위 Gradle 파일, 본 문서와 공개 검증 스크립트다. Commit·Push·PR 생성·main 병합·Issue 수정은 하지 않는다. 개인 학사정보·인증 비밀은 사용하거나 문서에 기록하지 않았다.
+변경은 공지 Integration/Data/Domain 5개 Kotlin 파일, JVM 테스트 2개, opt-in Android 테스트 1개, 위 Gradle 파일, 본 문서와 공개 검증 스크립트다. 최초 구현 단계에서는 Commit·Push·PR 생성·main 병합·Issue 수정을 하지 않았다. 이후 사용자가 승인한 Commit·최신 main 통합·Push의 검증 결과는 7절에서 구분한다. 개인 학사정보·인증 비밀은 사용하거나 문서에 기록하지 않았다.
 
-최종 Git 상태: 위 전용 브랜치/HEAD 유지, `app/build.gradle.kts` 수정 1개 및 신규 미추적 파일 10개(총 11개). 스테이징 변경 없음. `.local` JDK/집계 로그와 APK/테스트 보고서는 Git 제외 상태다.
+최초 구현 완료 시 Git 상태: 위 전용 브랜치/HEAD 유지, `app/build.gradle.kts` 수정 1개 및 신규 미추적 파일 10개(총 11개). 당시 스테이징 변경 없음. `.local` JDK/집계 로그와 APK/테스트 보고서는 Git 제외 상태다.
+
+## 7. 최신 main 통합 및 Commit·Push 전 재검증
+
+후속 요청에서 사용자가 M3.1 변경 보호용 Commit, 최신 main의 현재 브랜치 통합, 재검증 및 브랜치 Push를 승인했다. PR 생성·main으로의 병합·Issue 종료·M3.2/S07 착수·다른 Worktree 수정은 제외한다. 아래는 5절의 통합 전 결과와 별개의 실행 기록이다.
+
+### 변경 보호 및 충돌 해결
+
+- 기존 11개 파일만 명시적으로 스테이징하고 `git diff --cached --stat`, `--check`, 전체 diff를 검토했다. 실제 인증정보·개인 학사정보·SDK/JDK·로그·APK·DB 등 산출물은 포함하지 않았다. 테스트의 `token=secret`, `user:pass` 등은 URL/쿼리 차단을 확인하는 합성 문자열이다.
+- 먼저 `7a53a0c` (`feat: integrate public school notices REST (M3.1)`)로 보호했으며 이 단계에서 Push하지 않았다.
+- 이후 `git fetch origin`으로 확인한 `origin/main`은 요청한 `294358a90229f4be3626cb9fd45d847507eb590a`와 일치했다. M2.1 조사 PR #50 및 M1.5 Room PR #51을 포함한다.
+- 현재 브랜치에서 `git merge origin/main`을 수행했다. 충돌은 `app/build.gradle.kts` 의존성 블록 한 곳뿐이었다. 공지의 Ktor/JSON 선언과 Room runtime/ktx/compiler/testing 2.8.4를 모두 남겼다. KSP 2.3.11 플러그인·`room.schemaLocation`·기존 Kotlin/AGP/Gradle/SDK 설정을 보존했다.
+- 통합 Commit은 `e6efb21d79cf4ad6e10cefa06f52c04bd49ef277`이다. main의 Gradle 파일과 비교해 공지 의존성 3줄(주석 포함)을 제외한 내용이 정확히 동일함을 검사했다. Room 스키마/코드, 시간표, 인증, 앱 초기화, M2.1 조사 문서/스크립트도 `origin/main`과 동일하다. 이 영역의 기존 코드를 M3.1에서 별도로 수정하지 않았다.
+
+### 공지 구현 최종 검토
+
+공개 목록/분야 경로와 `page`/`category` 인자, 서버 보고 페이지 범위, SCATCH 전용 원문 호스트, 분야 10개 계약을 재검토했다. 별도 CIO 클라이언트는 LMS 인증 경계와 결합하지 않는다. 제목·게시일·분야·부서 출처·정확한 URL 보존, 복수 분야 집합, URL/출처 기반 식별, 중복 충돌 및 불완전 원본 처리를 확인했다. 정상 0건과 HTTP/네트워크/응답 오류를 구분하며, 검증되지 않은 마감은 생성하지 않는다. 이번 검토에서 공지 실행 코드나 테스트를 수정해야 할 결함은 발견하지 못했다.
+
+일반 Android 회귀의 `PublicNoticeSmokeTest` skip은 외부 서비스 가용성을 일반 회귀의 성공 조건에서 분리하기 위한 의도적인 opt-in이다. 테스트를 삭제하거나 억제하지 않고 별도 명시 실행으로 실제 REST를 검사한다.
+
+### M3.1 변경 파일
+
+최신 main 대비 다음 11개 파일이다. main에서 병합한 M1.5/M2.1 파일은 이 목록과 구분한다.
+
+| 파일 | 내용 |
+|---|---|
+| `app/build.gradle.kts` | 공지 Ktor/JSON 직접 의존성, main의 Room/KSP 보존 |
+| `app/src/main/java/kr/ac/ssu/learningschedule/core/integration/notice/NoticeClient.kt` | 공개 HTTP 경계 |
+| `app/src/main/java/kr/ac/ssu/learningschedule/feature/notice/data/remote/NoticeRemoteDataSource.kt` | 원격 응답/실패 격리 |
+| `app/src/main/java/kr/ac/ssu/learningschedule/feature/notice/data/mapper/NoticeMapper.kt` | 모델/URL 검증 및 변환 |
+| `app/src/main/java/kr/ac/ssu/learningschedule/feature/notice/data/repository/NoticeRepositoryImpl.kt` | 요청별 Flow |
+| `app/src/main/java/kr/ac/ssu/learningschedule/feature/notice/domain/repository/NoticeRepository.kt` | 내부 계약/범위/식별자/상태 |
+| `app/src/test/java/kr/ac/ssu/learningschedule/core/integration/notice/NoticeSecurityTest.kt` | 공개 요청 보안 경계 테스트 |
+| `app/src/test/java/kr/ac/ssu/learningschedule/feature/notice/NoticeRepositoryTest.kt` | 합성 응답/상태/식별/페이지 테스트 |
+| `app/src/androidTest/java/kr/ac/ssu/learningschedule/feature/notice/PublicNoticeSmokeTest.kt` | 명시적 실제 REST 검사 |
+| `docs/verification/12_M3_1_학교_공지_REST_연동_검증.md` | 계약 및 통합 검증 기록 |
+| `docs/verification/m3_1_public_rest_smoke.py` | 독립 공개 REST 검증 스크립트 |
+
+### 통합 후 실제 재실행 결과
+
+동일한 Worktree에서 JDK 17.0.21+9와 SDK 36을 지정해 아래 5개 Gradle 작업을 함께 실행했다. 결과는 `BUILD SUCCESSFUL in 7m 3s`다. 테스트 수와 Lint 수는 이번 실행에서 새로 생성된 XML을 읽어 집계했으며 이전 브랜치 결과를 합산하지 않았다.
+
+| 검사 | 최신 main 통합 후 결과 |
+|---|---|
+| `:app:testDebugUnitTest` | 115개, 실패/오류/skip 0. 공지 20개와 시간표 캐시 경합 9개 포함 |
+| `:app:assembleDebug` | 성공, 통합된 Debug APK 생성 |
+| `:app:assembleDebugAndroidTest` | 성공, 통합된 계측 APK 생성 |
+| `:app:lintDebug` | 오류 0개, 경고 34개 |
+| `:app:connectedDebugAndroidTest` | API 36 Pixel_8_Pro. XML 기준 총 29개 중 28개 통과, 공지 REST opt-in 1개 skip. 실패/오류 0. 실제 `RoomTimetableCacheTest` 9개 모두 통과 |
+| `git diff --check`, `git diff --cached --check` | 통합 및 검증 문서 스테이징 시 통과 |
+| M2.1 오프라인 조사 검사 | `python -B -m unittest discover -s poc/learning-api-research -v`: 합성 연구 테스트 12개 통과. Kotlin 파서/학교 서버 실행 검증은 아님 |
+
+Gradle 진행 요약은 `Finished 30 tests`로 표시했으나 위 Android 수는 JUnit XML의 `tests=29, skipped=1`을 기준으로 했다. 기본 회귀 결과는 `.local/main-integrated-device-regression.xml`에 별도 복사해 opt-in 재실행과 구분했다.
+
+Lint XML의 경고 인스턴스는 `AndroidGradlePluginVersion` 1, `GradleDependency` 13, `NewerVersionAvailable` 6, `UseTomlInstead` 12, 기존 BouncyCastle JAR의 `TrustAllX509TrustManager` 1, 기존 Manifest의 `DataExtractionRules` 1이다. D8 Kotlin metadata 경고도 남는다. 테스트 삭제·Lint 억제·baseline 추가·버전 임의 변경 없이 통과했으며, 이 경고들의 원인을 해결했다고 주장하지 않는다.
+
+공개 REST는 위 JVM/일반 기기 회귀와 분리해 다음 두 경로로 새로 실행했다.
+
+1. Python 공개 검증: categories 200/10개, page 1·2 및 학사 분야 200/각 15건, page 0은 400/VALIDATION_FAILED, 일치하지 않는 검색은 200/정상 0건. 표본 마감은 모두 null이었다. 이전 4절의 결과를 이번 결과로 대신 보고하지 않고 새로 요청했다.
+2. Android opt-in: `noticeLiveSmoke=true`, `class=kr.ac.ssu.learningschedule.feature.notice.PublicNoticeSmokeTest`로 `:app:connectedDebugAndroidTest`를 별도 실행했다. 실제 CIO 클라이언트의 분야·첫 페이지 검사 1개 통과, 실패/오류/skip 0, `BUILD SUCCESSFUL in 39s`다. 이는 외부 서버 가용성에 의존하는 제한적 스모크이며 장기 가용성 보장은 아니다.
+
+실행 로그는 Git 제외 `.local/main-integrated-regression.log`, `main-integrated-rest.log`, `main-integrated-android-rest.log`에 두었다. non-null 공식 마감, 학과별 출처, URL 기반 식별자의 장기 안정성, 전체 이력의 완전성, 다른 OS/실기기·Release 빌드, 실제 개인 학사 데이터는 여전히 미검증이다. M3.2 캐시·S07 UI·원문 이동은 시작하지 않았다.
+
+검증 후 변경은 본 문서뿐이다. 검증 기록을 별도 Commit으로 남기고 일반 브랜치 Push 후 최종 HEAD·로컬/원격 일치·깨끗한 작업 트리는 Git 이력과 완료 보고에서 확인한다. 다른 Worktree 및 로컬 main은 수정하지 않았고, PR 생성·main으로의 병합·Issue 종료는 수행하지 않는다.
