@@ -42,11 +42,12 @@ class AuthenticationUiTest {
     private val source = ControlledSource()
     private val repository = AuthRepositoryImpl(source)
     private val model = LoginViewModel(repository)
+    private val semesters = SemesterUiHarness(repository, autoEmpty = true)
     private lateinit var navController: TestNavHostController
 
-    @After fun releaseModel() { model.viewModelScope.cancel() }
+    @After fun releaseModel() { model.viewModelScope.cancel(); semesters.close() }
 
-    @Test fun successfulLoginShowsAuthenticatedPlaceholderAndLogoutReturnsToLogin() {
+    @Test fun successfulLoginShowsSemesterSelectionAndLogoutReturnsToLogin() {
         launch()
         enterCredentials()
         click("로그인")
@@ -54,7 +55,7 @@ class AuthenticationUiTest {
         assertPasswordEmpty()
         compose.runOnIdle { source.callback(null) }
         compose.onNodeWithText("로그인 완료").assertIsDisplayed()
-        compose.onNodeWithText("조회 학기 목록과 선택은 M1.2에서 구현할 예정입니다. 현재 학사정보를 조회하지 않습니다.").assertIsDisplayed()
+        compose.onNodeWithText("조회 가능한 학기가 없습니다.").assertIsDisplayed()
         compose.onNodeWithText("화면 이동 미리보기").assertDoesNotExist()
         click("로그아웃")
         compose.onNodeWithText("학번").assertIsDisplayed()
@@ -110,7 +111,7 @@ class AuthenticationUiTest {
     @Test fun passwordIsMaskedAndExcludedFromSavedInstanceState() {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
-            SsuScheduleTheme { AppNavHost(isPreviewEnabled = false, loginViewModel = model) }
+            SsuScheduleTheme { AppNavHost(isPreviewEnabled = false, loginViewModel = model, semesterViewModel = semesters.model) }
         }
         enterCredentials()
         compose.onNodeWithText("비밀번호").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -128,7 +129,7 @@ class AuthenticationUiTest {
                 }
             }
             SsuScheduleTheme {
-                AppNavHost(navController = navController, isPreviewEnabled = preview, loginViewModel = model)
+                AppNavHost(navController = navController, isPreviewEnabled = preview, loginViewModel = model, semesterViewModel = semesters.model)
             }
         }
     }

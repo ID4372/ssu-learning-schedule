@@ -4,6 +4,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kr.ac.ssu.learningschedule.core.ui.PreparationContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun HomeScreen(selectedSemester: String) {
+    Column(Modifier.padding(24.dp)) {
+        Text("현재 선택 학기: $selectedSemester")
+        Text("시간표·학습 일정 미조회 · 선택한 학기의 원본 연동은 후속 모듈에서 구현합니다.")
+    }
+}
 
 @Composable
 internal fun HomeScreen(onPreviewClass: () -> Unit, onPreviewLearning: () -> Unit) {

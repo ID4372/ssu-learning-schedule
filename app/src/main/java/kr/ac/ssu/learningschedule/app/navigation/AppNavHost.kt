@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
 import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginUiState
 import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginViewModel
+import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
 import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginScreen
@@ -49,21 +50,30 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.Timet
 internal fun AppNavHost(
     navController: NavHostController = rememberNavController(),
     isPreviewEnabled: Boolean = BuildConfig.DEBUG,
-    loginViewModel: LoginViewModel = appLoginViewModel()
+    loginViewModel: LoginViewModel = appLoginViewModel(),
+    semesterViewModel: SemesterSelectionViewModel? = null
 ) {
     val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
     if (uiState.isAuthenticated) {
-        Scaffold { padding ->
-            Column(Modifier.padding(padding).padding(24.dp)) {
-                Text("로그인 완료")
-                Text("학교 계정 인증이 완료되었습니다.")
-                Text("조회 학기 목록과 선택은 M1.2에서 구현할 예정입니다. 현재 학사정보를 조회하지 않습니다.")
-                TextButton(onClick = loginViewModel::logout) { Text("로그아웃") }
-            }
-        }
+        AuthenticatedNavHost(semesterViewModel ?: appSemesterViewModel(), loginViewModel::logout)
     } else {
         PreviewNavHost(navController, isPreviewEnabled, uiState, loginViewModel)
     }
+}
+
+@Composable
+private fun appSemesterViewModel(): SemesterSelectionViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(SemesterSelectionViewModel::class.java))
+                return SemesterSelectionViewModel(application.semesterRepository, application.authRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
 }
 
 @Composable
@@ -188,7 +198,7 @@ private fun PreviewNavHost(
 }
 
 @Composable
-private fun PrimaryNavigation(
+internal fun PrimaryNavigation(
     destination: AppDestination,
     parent: AppDestination?,
     navController: NavHostController
@@ -209,7 +219,7 @@ private fun PrimaryNavigation(
     }
 }
 
-private fun NavHostController.open(destination: AppDestination) {
+internal fun NavHostController.open(destination: AppDestination) {
     navigate(destination.route) { launchSingleTop = true }
 }
 

@@ -2,6 +2,7 @@ package kr.ac.ssu.learningschedule.feature.account.data.repository
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
 import kr.ac.ssu.learningschedule.feature.account.data.integration.AuthDataSource
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthFailure
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
@@ -14,7 +15,10 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
  * Logout invalidates access first, then waits for any uncancellable LMS login to finish
  * before clearing its singleton session. New logins cannot overtake that cleanup barrier.
  */
-class AuthRepositoryImpl(private val source: AuthDataSource) : AuthRepository {
+class AuthRepositoryImpl(
+    private val source: AuthDataSource,
+    private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) }
+) : AuthRepository {
     private val lock = Any()
     private val mutableState = MutableStateFlow(AuthState())
     override val state = mutableState.asStateFlow()
@@ -99,8 +103,20 @@ class AuthRepositoryImpl(private val source: AuthDataSource) : AuthRepository {
             activeCleanup = cleanupSequence
             cleanupSequence
         }
+        val cleanupCompleted = AtomicBoolean(false)
         try {
-            source.logout { success -> completeCleanup(cleanup, success) }
+            source.logout { success ->
+                if (!cleanupCompleted.compareAndSet(false, true)) return@logout
+                if (!success) {
+                    completeCleanup(cleanup, false)
+                } else {
+                    try {
+                        clearPersonalData { cleared -> completeCleanup(cleanup, cleared) }
+                    } catch (_: Exception) {
+                        completeCleanup(cleanup, false)
+                    }
+                }
+            }
         } catch (_: Exception) {
             completeCleanup(cleanup, false)
         }
