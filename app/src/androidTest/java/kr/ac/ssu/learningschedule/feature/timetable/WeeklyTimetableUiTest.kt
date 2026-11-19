@@ -62,7 +62,8 @@ class WeeklyTimetableUiTest {
         compose.runOnIdle { auth.login("synthetic-UI", "synthetic") }
         compose.waitUntil { semesters.callback != null }
         val term = SemesterOption(11, "합성 학기", semester = Semester(2026, "2학기"))
-        compose.runOnIdle { semesters.callback!!(SemesterListResult(listOf(term))) }
+        compose.runOnIdle { semesters.callback!!(SemesterListResult(listOf(term,
+            SemesterOption(12, "합성 학기 B", semester = Semester(2026, "1학기"))))) }
         compose.runOnIdle { runBlocking { semesters.repository.select(term) } }
         compose.waitUntil { completion != null }
         publish()
@@ -117,6 +118,50 @@ class WeeklyTimetableUiTest {
             click("뒤로")
             compose.onNodeWithText("시간표 새로고침").assertExists()
         }
+    }
+    @Test fun homeAndGridSelectSameExactObservationAndRefreshInvalidatesHomeDetail() {
+        prepare()
+        compose.setContent {
+            SsuScheduleTheme {
+                kr.ac.ssu.learningschedule.app.navigation.AuthenticatedNavHost(
+                    semesters.model, { auth.logout() }, model,
+                    java.time.Clock.fixed(java.time.Instant.parse("2026-11-15T22:20:00Z"), java.time.ZoneOffset.UTC))
+            }
+        }
+        val lastSuccess = model.uiState.value.lastSuccess
+        compose.runOnIdle { model.refresh() }
+        compose.waitUntil { model.uiState.value.loading }
+        compose.runOnIdle { completion!!(TimetableRemoteResult(failure = kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure.NETWORK)) }
+        compose.waitUntil { model.uiState.value.message.contains("네트워크") }
+        assertEquals(lastSuccess, model.uiState.value.lastSuccess)
+        compose.onNodeWithText("네트워크 연결을 확인한 뒤 다시 시도해 주세요.").assertExists()
+        compose.onNode(hasText("합성 수업 14") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("강의실: 강의실 14").assertExists()
+        compose.onNodeWithText("매주 반복 · 월요일").assertExists()
+        click("뒤로")
+        compose.onNode(hasText("주간 시간표 보기") and hasClickAction()).performScrollTo().performClick()
+        openClass(14)
+        compose.onNodeWithText("강의실: 강의실 14").assertExists()
+        compose.onNodeWithText("매주 반복 · 월요일").assertExists()
+        compose.runOnIdle { model.refresh() }
+        compose.waitUntil { model.uiState.value.loading }
+        publish()
+        compose.onNodeWithText("선택한 수업 데이터가 없거나 변경되었습니다. 시간표로 돌아가 다시 선택해 주세요.").assertExists()
+    }
+    @Test fun semesterRoundTripDoesNotRestoreOldHomeSelection() {
+        prepare()
+        val first = model.uiState.value.entries.first().key!!
+        compose.runOnIdle { assertNotNull(model.selectClass(first)) }
+        val a = semesters.repository.state.value.selected!!
+        val b = semesters.repository.state.value.options.single { it.lmsTermId == 12 }
+        compose.runOnIdle { runBlocking { semesters.repository.select(b) } }
+        compose.waitUntil { model.uiState.value.selection.selected == b && model.uiState.value.entries.isEmpty() }
+        assertNull(model.uiState.value.detail)
+        compose.runOnIdle { assertNull(model.selectClass(first)); runBlocking { semesters.repository.select(a) } }
+        compose.waitUntil { model.uiState.value.selection.selected == a && model.uiState.value.entries.size == 15 }
+        compose.runOnIdle { assertNull(model.selectClass(first)) }
+        assertNull(model.uiState.value.detail)
+        assertNotEquals(first.generation, model.uiState.value.entries.first().key!!.generation)
     }
     @Test fun newSnapshotInvalidatesOpenDetailAndLogoutReturnsToLogin() {
         prepare(); launch(); openClass(0)

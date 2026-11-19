@@ -26,7 +26,8 @@ data class TimetableUiState(
     val loading: Boolean = false,
     val entries: List<TimetableEntry> = emptyList(),
     val detailToken: String? = null,
-    val detail: TimetableEntry? = null
+    val detail: TimetableEntry? = null,
+    val hasSnapshot: Boolean = false
 )
 class TimetableViewModel(
     private val repository: TimetableRepository,
@@ -59,7 +60,7 @@ class TimetableViewModel(
                 current.succeededAt?.toString(), current.status == TimetableStatus.LOADING,
                 entries, selected?.token, selected?.let {
                     resolveTimetableEntry(it.key, result, selection, authentication.session)
-                })
+                }, current.snapshot != null)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TimetableUiState())
 

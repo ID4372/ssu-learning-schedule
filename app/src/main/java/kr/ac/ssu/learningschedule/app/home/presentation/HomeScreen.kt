@@ -16,7 +16,9 @@ import androidx.compose.ui.unit.dp
 internal fun HomeScreen(
     selectedSemester: String,
     timetable: kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState,
-    onTimetable: () -> Unit
+    onTimetable: () -> Unit,
+    onClass: (kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey) -> Unit = {},
+    clock: java.time.Clock = java.time.Clock.systemUTC()
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -25,7 +27,7 @@ internal fun HomeScreen(
         Text("u-SAINT 조회 범위: ${timetable.scope ?: "연결 필요"}")
         Text(timetable.message)
         timetable.lastSuccess?.let { Text("시간표 마지막 원본 조회 성공 (UTC): $it") }
-        Text("현재·다음 수업 판정은 준비 중입니다. 주간 시간표에서 반복 수업을 확인하세요.")
+        HomeClasses(timetable, onClass, clock)
         OutlinedButton(onClick = onTimetable) { Text("주간 시간표 보기") }
     }
 }
