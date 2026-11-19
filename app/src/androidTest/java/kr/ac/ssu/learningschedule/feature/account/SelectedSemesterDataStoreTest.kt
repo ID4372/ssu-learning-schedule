@@ -24,7 +24,8 @@ class SelectedSemesterDataStoreTest {
                 scope = CoroutineScope(firstJob + Dispatchers.IO), produceFile = { file }
             ))
             assertNull(first.read("synthetic-A"))
-            val option = SemesterOption(11, null, null, null)
+            val option = SemesterOption(11, null, null, null,
+                kr.ac.ssu.learningschedule.core.domain.model.Semester(2026, "2학기"))
             first.write("synthetic-A", option)
             assertEquals(option, first.read("synthetic-A"))
             assertNull(first.read("synthetic-B"))

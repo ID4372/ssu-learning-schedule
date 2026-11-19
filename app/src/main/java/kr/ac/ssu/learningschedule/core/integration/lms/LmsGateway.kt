@@ -1,0 +1,82 @@
+package kr.ac.ssu.learningschedule.core.integration.lms
+
+import io.github.chlwhdtn03.LmsApi
+import io.github.chlwhdtn03.LmsLoginResult
+import io.github.chlwhdtn03.LmsTermsResult
+import io.github.chlwhdtn03.LmsTimetableResult
+import io.github.chlwhdtn03.data.Lms.Semester
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+import kotlin.time.ExperimentalTime
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** Application singleton: every production LMS operation uses this session boundary. */
+@OptIn(ExperimentalTime::class)
+interface LmsGateway {
+    fun login(id: String, password: String, completion: (LmsLoginResult) -> Unit)
+    fun logout(completion: (Boolean) -> Unit)
+    fun terms(completion: (LmsTermsResult) -> Unit)
+    fun timetable(year: String, term: Semester, isAuthorized: () -> Boolean, completion: (LmsTimetableResult) -> Unit)
+}
+
+@OptIn(ExperimentalTime::class)
+class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
+    private val boundary = LmsSessionBoundary()
+
+    override fun login(id: String, password: String, completion: (LmsLoginResult) -> Unit) {
+        boundary.invalidate()
+        scope.launch {
+            val result = boundary.mutate {
+                try { awaitCallback<LmsLoginResult> { LmsApi.loginLMS(id, password, it) } }
+                catch (e: Exception) { LmsLoginResult(success = false, errorMessage = safeError(e)) }
+            }
+            completion(result)
+        }
+    }
+
+    override fun logout(completion: (Boolean) -> Unit) {
+        // Invalidate queued reads immediately, before waiting for an in-flight operation.
+        boundary.invalidate()
+        scope.launch {
+            val success = boundary.mutate {
+                try { awaitCallback<Unit> { done -> LmsApi.logout { done(Unit) } }; true }
+                catch (_: Exception) { false }
+            }
+            completion(success)
+        }
+    }
+
+    override fun terms(completion: (LmsTermsResult) -> Unit) {
+        val epoch = boundary.snapshot()
+        scope.launch {
+            val result = boundary.read(epoch, { LmsTermsResult(success = false) }) {
+                try { awaitCallback<LmsTermsResult> { LmsApi.getTerms(it) } }
+                catch (e: Exception) { LmsTermsResult(success = false, errorMessage = safeError(e)) }
+            }
+            completion(result)
+        }
+    }
+
+    override fun timetable(year: String, term: Semester, isAuthorized: () -> Boolean, completion: (LmsTimetableResult) -> Unit) {
+        val epoch = boundary.snapshot()
+        scope.launch {
+            val result = boundary.read(epoch, { LmsTimetableResult(success = false) }, isAuthorized) {
+                try { awaitCallback<LmsTimetableResult> { LmsApi.getTimetable(year, term, it) } }
+                catch (e: Exception) { LmsTimetableResult(success = false, errorMessage = safeError(e)) }
+            }
+            completion(result)
+        }
+    }
+
+    private fun safeError(exception: Exception): String? =
+        if (exception is java.io.IOException) "Network is unreachable" else null
+
+    // Not cancellable: releasing the boundary before a callback would allow session mutation
+    // while the uncancellable third-party operation is still using global cookies.
+    private suspend fun <T> awaitCallback(start: ((T) -> Unit) -> Unit): T = suspendCoroutine { continuation ->
+        val once = AtomicBoolean()
+        start { value -> if (once.compareAndSet(false, true)) continuation.resume(value) }
+    }
+}

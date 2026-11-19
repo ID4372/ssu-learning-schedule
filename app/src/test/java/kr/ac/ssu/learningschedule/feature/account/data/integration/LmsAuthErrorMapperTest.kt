@@ -8,7 +8,8 @@ import org.junit.Test
 class LmsAuthErrorMapperTest {
     @Test fun offlineSourceReturnsNetworkWithoutCallingLms() {
         var result: AuthFailure? = null
-        LmsAuthDataSource { false }.login("synthetic-student", "synthetic-password") { result = it }
+        LmsAuthDataSource({ false }, kr.ac.ssu.learningschedule.core.integration.lms.DefaultLmsGateway(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))).login("synthetic-student", "synthetic-password") { result = it }
         assertEquals(AuthFailure.NETWORK, result)
     }
     @Test fun deployedInvalidCredentialsMessageMapsToRejected() {

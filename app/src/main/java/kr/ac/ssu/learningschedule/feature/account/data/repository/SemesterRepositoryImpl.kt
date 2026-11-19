@@ -1,9 +1,9 @@
 package kr.ac.ssu.learningschedule.feature.account.data.repository
 
-import kotlin.coroutines.resume
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kr.ac.ssu.learningschedule.core.datastore.SelectedSemesterStore
+import kr.ac.ssu.learningschedule.core.domain.model.Semester
 import kr.ac.ssu.learningschedule.feature.account.data.integration.SemesterDataSource
 import kr.ac.ssu.learningschedule.feature.account.data.integration.SemesterListResult
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
@@ -153,6 +154,38 @@ class SemesterRepositoryImpl(
                     listStatus = if (current.options.isEmpty()) SemesterListStatus.EMPTY else SemesterListStatus.READY
                 )
             }
+        }
+    }
+
+    /** Explicit user-confirmed LMS term to u-SAINT scope. No name/date inference. */
+    override suspend fun bindTimetableSemester(
+        expected: SemesterSelectionState,
+        semester: Semester
+    ) = withContext(NonCancellable) {
+        writes.withLock {
+            val current = mutableState.value
+            if (current.session == null || auth.state.value.session != current.session ||
+                expected.session != current.session || expected.selectionGeneration != current.selectionGeneration ||
+                expected.selected != current.selected || current.isSaving) return@withLock
+            val selected = current.selected ?: return@withLock
+            if (semester.academicYear !in 1000..9999 ||
+                semester.term !in listOf("1학기", "여름학기", "2학기", "겨울학기")) return@withLock
+            val updated = selected.copy(semester = semester.copy(subjects = emptyList()))
+            mutableState.value = current.copy(isSaving = true, failure = null)
+            try { store.write(current.session.studentNumber, updated) }
+            catch (_: Exception) {
+                mutableState.value = if (auth.state.value.session == current.session) {
+                    current.copy(failure = SemesterFailure.SAVE)
+                } else SemesterSelectionState()
+                return@withLock
+            }
+            if (auth.state.value.session != current.session) {
+                mutableState.value = SemesterSelectionState()
+                return@withLock
+            }
+            requests.clear()
+            mutableState.value = current.copy(selected = updated,
+                selectionGeneration = current.selectionGeneration + 1, failure = null)
         }
     }
 

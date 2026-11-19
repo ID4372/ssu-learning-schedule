@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 internal fun HomeScreen(selectedSemester: String) {
     Column(Modifier.padding(24.dp)) {
         Text("현재 선택 학기: $selectedSemester")
-        Text("시간표·학습 일정 미조회 · 선택한 학기의 원본 연동은 후속 모듈에서 구현합니다.")
+        Text("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요. 학습 일정은 미조회 상태입니다.")
     }
 }
 
