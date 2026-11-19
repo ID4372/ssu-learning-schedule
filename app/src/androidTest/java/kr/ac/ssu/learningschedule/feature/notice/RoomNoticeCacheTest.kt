@@ -155,6 +155,28 @@ class RoomNoticeCacheTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test fun filterScopeSuccessFailureEmptyAndPresentationSortRemainIsolated() = runBlocking {
+        val academic = NoticeScope(category = "academic-slug")
+        val scholarship = NoticeScope(category = "scholarship-slug")
+        val older = notice(url = "https://scatch.ssu.ac.kr/notice/old").let {
+            it.copy(notice = it.notice.copy(postedDate = LocalDate.of(2026, 1, 1))) }
+        val rows = listOf(older, notice())
+        cache.replace(result(scope, rows), time, time)
+        cache.replace(result(academic, rows.reversed()), time, time.plusSeconds(1))
+        cache.replace(result(scholarship, emptyList()), time, time.plusSeconds(2))
+        cache.recordFailure(academic, NoticeStatus.INVALID_RESPONSE, time.plusSeconds(3))
+        val sorted = kr.ac.ssu.learningschedule.feature.notice.domain.usecase.FilterAndSortNoticesUseCase()(cache.read(scope)!!.notices)
+        assertEquals(rows.reversed(), sorted)
+        assertEquals(rows, cache.read(scope)!!.notices)
+        assertEquals(time, cache.read(scope)!!.succeededAt)
+        assertEquals(time.plusSeconds(1), cache.read(academic)!!.succeededAt)
+        assertEquals(NoticeStatus.INVALID_RESPONSE, cache.read(academic)!!.status)
+        assertEquals(rows.reversed(), cache.read(academic)!!.notices)
+        assertEquals(NoticeStatus.EMPTY, cache.read(scholarship)!!.status)
+        assertEquals(time.plusSeconds(2), cache.read(scholarship)!!.succeededAt)
+        assertNull(cache.read(NoticeScope(category = "unqueried-slug")))
+    }
+
     private suspend fun AppDatabase.useDatabase(block: suspend (AppDatabase) -> Unit) {
         try { block(this) } finally { close() }
     }

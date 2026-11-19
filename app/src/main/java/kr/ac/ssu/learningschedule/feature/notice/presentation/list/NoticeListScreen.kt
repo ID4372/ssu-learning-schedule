@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -29,21 +30,44 @@ internal fun NoticeListScreen() {
 @Composable
 internal fun LiveNoticeListScreen(model: NoticeListViewModel = appNoticeViewModel()) {
     val state by model.uiState.collectAsStateWithLifecycle()
-    NoticeListContent(state, model::refresh)
+    NoticeListContent(state, model::refresh, model::selectCategory, model::retryCategories)
 }
 
 @Composable
-internal fun NoticeListContent(state: NoticeSnapshot, onRefresh: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
+internal fun NoticeListContent(ui: NoticeListUiState, onRefresh: () -> Unit,
+    onCategory: (String?) -> Unit, onRetryCategories: () -> Unit) {
+    val state = ui.snapshot
+    var categoryMenu by remember { mutableStateOf(false) }
+    LazyColumn(Modifier.fillMaxSize().testTag("notice_list"), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("학교 공지 · SCATCH", style = MaterialTheme.typography.titleLarge)
-                Text("지원 출처: scatch.ssu.ac.kr")
-                Text("전체 분야 · ${state.scope.page}페이지 · 서버 기본 페이지 크기")
-                state.page?.let { Text("서버가 보고한 페이지: ${it.currentPage} / ${it.totalPages}") }
-                Text("현재 페이지의 일부 결과입니다. 전체 공지 이력을 의미하지 않습니다.",
-                    style = MaterialTheme.typography.bodySmall)
+                Box {
+                    OutlinedButton(onClick = { categoryMenu = true }, modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = 48.dp).semantics { stateDescription = "선택된 분야: ${ui.categoryName}" }) {
+                        Text("분야: ${ui.categoryName}")
+                    }
+                    DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                        DropdownMenuItem(text = { Text("전체 분야") },
+                            modifier = Modifier.semantics { selected = ui.selectedCategory == null },
+                            onClick = { categoryMenu = false; onCategory(null) })
+                        ui.categories.forEach { category ->
+                            DropdownMenuItem(text = { Text(category.category.name) },
+                                modifier = Modifier.semantics { selected = ui.selectedCategory?.slug == category.slug },
+                                onClick = { categoryMenu = false; onCategory(category.slug) })
+                        }
+                    }
+                }
+                if (ui.categoriesLoading) Text("분야 목록 조회 중 · 전체 분야 조회는 계속 사용할 수 있습니다.")
+                else if (ui.categoriesStatus !in setOf(NoticeStatus.SUCCESS, NoticeStatus.EMPTY)) {
+                    Text("분야 목록 조회 실패 · 공지 목록 조회와 별개입니다.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onRetryCategories) { Text("분야 목록 재시도") }
+                }
+                FilterChip(selected = true, onClick = {}, label = { Text("게시일 최신순") },
+                    modifier = Modifier.semantics { stateDescription = "선택됨" })
+                FilterChip(selected = false, onClick = {}, enabled = false, label = { Text("마감 임박순 · 준비 중") })
+                Text("${ui.categoryName} · ${state.scope.page}페이지 · 서버 기본 페이지 크기")
                 Text("마지막 원본 조회 성공: ${state.succeededAt?.let(::noticeTime) ?: "기록 없음"}")
                 Button(onClick = onRefresh, enabled = !state.isRefreshing,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("새로고침") }
@@ -55,10 +79,11 @@ internal fun NoticeListContent(state: NoticeSnapshot, onRefresh: () -> Unit) {
                     Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         color = if (state.status in noticeFailures) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 }
-                if (state.notices.isNotEmpty()) Text("기기에 저장된 공지 ${state.notices.size}건")
+                if (state.succeededAt != null) Text("현재 범위 필터 결과 ${ui.notices.size}건")
+                else Text("현재 범위 필터 결과: 아직 확인되지 않음")
             }
         }
-        items(state.notices, key = { it.key.cacheKey }) { identified ->
+        items(ui.notices, key = { it.key.cacheKey }) { identified ->
             val notice = identified.notice
             // Non-clickable until M3.4. Text remains selectable by accessibility services.
             Card(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}) {
@@ -69,6 +94,16 @@ internal fun NoticeListContent(state: NoticeSnapshot, onRefresh: () -> Unit) {
                     Text("분야: ${notice.categories.joinToString(" · ") { it.name }}")
                     Text(notice.dueAt?.let { "마감: ${noticeTime(it)}" } ?: "마감: 정보 없음")
                 }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("지원 출처: scatch.ssu.ac.kr")
+                state.page?.let { Text("서버가 보고한 페이지: ${it.currentPage} / ${it.totalPages}") }
+                Text("현재 페이지의 일부 결과입니다. 전체 공지 이력을 의미하지 않습니다.",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("공식 마감일 정보가 제공되지 않아 마감 임박순을 사용할 수 없습니다.",
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }
