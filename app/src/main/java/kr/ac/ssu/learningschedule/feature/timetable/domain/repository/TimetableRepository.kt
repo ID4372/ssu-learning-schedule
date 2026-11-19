@@ -17,7 +17,8 @@ data class TimetableObservation(
     val periodTime: String?,
     val sourceTime: String?,
     val classroom: String?,
-    val session: ClassSession?
+    val session: ClassSession?,
+    val courseMatch: CourseMatchResult? = null
 )
 data class TimetableSnapshot(val semester: Semester, val observations: List<TimetableObservation>)
 enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH }
