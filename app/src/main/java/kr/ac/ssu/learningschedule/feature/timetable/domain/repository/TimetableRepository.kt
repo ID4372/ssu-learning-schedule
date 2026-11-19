@@ -27,7 +27,14 @@ data class TimetableObservation(
 data class TimetableSourceFields(
     val day: String?, val name: String?, val professor: String?, val classroom: String?
 )
-data class TimetableSnapshot(val semester: Semester, val observations: List<TimetableObservation>)
+/** Room-only identity envelope. Keys have meaning only inside this exact snapshot. */
+data class TimetableStorageIdentity(val snapshotId: String, val observationIds: List<String>)
+
+data class TimetableSnapshot(
+    val semester: Semester,
+    val observations: List<TimetableObservation>,
+    val storageIdentity: TimetableStorageIdentity? = null
+)
 enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE }
 enum class TimetableStatus { NOT_LOADED, NEEDS_SCOPE, LOADING, READY, EMPTY, FAILED }
 data class TimetableState(

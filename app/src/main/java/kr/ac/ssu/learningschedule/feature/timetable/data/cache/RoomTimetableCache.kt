@@ -52,6 +52,11 @@ class RoomTimetableCache(private val database: AppDatabase,
     private fun restore(stored: StoredTimetable?): CachedTimetable? {
         if (stored == null) return null
         val metadata = stored.metadata
+        // A selection key is meaningful only when every restored relation belongs to the
+        // same committed scope/snapshot. Corruption is a storage failure, never a retarget.
+        require(stored.observations.all { it.scopeKey == metadata.scopeKey && it.snapshotId == metadata.snapshotId })
+        require(stored.sessions.all { it.scopeKey == metadata.scopeKey })
+        require(stored.subjects.all { it.scopeKey == metadata.scopeKey })
         // A cached match is historical, not fresh identity evidence. Never resurrect a URL.
         val subjects = stored.subjects.associate { it.id to Subject(it.name) }
         val sessions = stored.sessions.associateBy { it.observationId }
@@ -71,7 +76,8 @@ class RoomTimetableCache(private val database: AppDatabase,
         // Include only timetable-owned subjects; retained learning-only rows are not timetable output.
         val activeSubjects = observations.mapNotNull { it.subject }.distinct()
         val snapshot = metadata.snapshotId?.let {
-            TimetableSnapshot(Semester(metadata.academicYear, metadata.term, activeSubjects), observations)
+            TimetableSnapshot(Semester(metadata.academicYear, metadata.term, activeSubjects), observations,
+                TimetableStorageIdentity(it, stored.observations.sortedBy { row -> row.ordinal }.map { row -> row.id }))
         }
         return CachedTimetable(snapshot, metadata.succeededAt?.let(Instant::ofEpochMilli),
             Instant.ofEpochMilli(metadata.attemptedAt), SyncAttemptResult.valueOf(metadata.result),

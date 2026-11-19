@@ -5,15 +5,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import kr.ac.ssu.learningschedule.core.ui.PreparationContent
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun HomeScreen(selectedSemester: String) {
-    Column(Modifier.padding(24.dp)) {
+internal fun HomeScreen(
+    selectedSemester: String,
+    timetable: kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState,
+    onTimetable: () -> Unit
+) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("현재 선택 학기: $selectedSemester")
         Text("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요. 학습 일정은 미조회 상태입니다.")
+        Text("u-SAINT 조회 범위: ${timetable.scope ?: "연결 필요"}")
+        Text(timetable.message)
+        timetable.lastSuccess?.let { Text("시간표 마지막 원본 조회 성공 (UTC): $it") }
+        Text("현재·다음 수업 판정은 준비 중입니다. 주간 시간표에서 반복 수업을 확인하세요.")
+        OutlinedButton(onClick = onTimetable) { Text("주간 시간표 보기") }
     }
 }
 
