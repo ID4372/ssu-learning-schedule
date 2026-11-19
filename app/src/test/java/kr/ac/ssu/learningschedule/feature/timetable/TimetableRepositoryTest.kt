@@ -225,6 +225,6 @@ class TimetableRepositoryTest {
                     catalogCalls += context to deferred
                     deferred.await()
                 }
-            })
+            }, cache = MemoryTimetableCache())
     }
 }

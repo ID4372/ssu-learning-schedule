@@ -1,6 +1,10 @@
 package kr.ac.ssu.learningschedule.feature.timetable
 
 import androidx.compose.ui.test.*
+import androidx.room.Room
+import androidx.test.platform.app.InstrumentationRegistry
+import kr.ac.ssu.learningschedule.core.database.*
+import kr.ac.ssu.learningschedule.feature.timetable.data.cache.RoomTimetableCache
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
@@ -27,10 +31,13 @@ class TimetableUiTest {
     private val semesters = SemesterUiHarness(auth)
     private var completion: ((TimetableRemoteResult) -> Unit)? = null
     private var requested: kr.ac.ssu.learningschedule.core.domain.model.Semester? = null
+    private val database = Room.inMemoryDatabaseBuilder(
+        InstrumentationRegistry.getInstrumentation().targetContext, AppDatabase::class.java).build()
     private val repository = TimetableRepositoryImpl(auth, semesters.repository,
-        TimetableRemoteDataSource { semester, _, callback -> requested = semester; completion = callback }, semesters.scope)
+        TimetableRemoteDataSource { semester, _, callback -> requested = semester; completion = callback }, semesters.scope,
+        cache = RoomTimetableCache(database, SubjectStorageCoordinator(database)))
     private val model = TimetableViewModel(repository, semesters.repository, auth)
-    @After fun close() { model.viewModelScope.cancel(); semesters.close() }
+    @After fun close() { model.viewModelScope.cancel(); semesters.close(); database.close() }
 
     @Test fun explicitScopeIsSavedBeforeFetchingAndRowsDisappearAfterLogout() {
         launch()
@@ -44,6 +51,7 @@ class TimetableUiTest {
             completion!!(TimetableRemoteResult(RemoteTimetable("2026학년도", "2학기", listOf(
                 RemoteTimetableCell("TUESDAY", "2교시", "", "합성 수업", null, "09:00-10:15", "합성 강의실")))))
         }
+        compose.waitUntil { model.uiState.value.rows.isNotEmpty() }
         compose.onNodeWithText("합성 수업", substring = true).performScrollTo().assertIsDisplayed()
         compose.runOnIdle { auth.logout() }
         compose.onNodeWithText("합성 수업", substring = true).assertDoesNotExist()
@@ -57,6 +65,31 @@ class TimetableUiTest {
         compose.onNodeWithText("조회 학기 연결 저장에 실패했습니다. 다시 시도해 주세요.").performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertNull(completion); assertNull(semesters.store.value!!.semester) }
         compose.onNodeWithText("선택한 학기의 시간표 조회 결과가 0건입니다.").assertDoesNotExist()
+    }
+
+    @Test fun roomBackedRowsRemainDuringRefreshAndFailureThenNormalEmptyClearsRows() {
+        launch()
+        compose.onNodeWithText("u-SAINT 학년도 (4자리)").performScrollTo().performTextInput("2026")
+        click("2학기"); click("이 학기에 연결해 저장")
+        compose.waitUntil { completion != null }
+        compose.runOnIdle {
+            completion!!(TimetableRemoteResult(RemoteTimetable("2026", "2학기", listOf(
+                RemoteTimetableCell("TUESDAY", "2교시", null, "합성 캐시", null, "09:00-10:15", null)))))
+        }
+        compose.waitUntil { repository.state.value.status == kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableStatus.READY }
+        val success = repository.state.value.succeededAt
+        compose.runOnIdle { model.refresh() }
+        compose.waitUntil { model.uiState.value.loading }
+        compose.onNodeWithText("합성 캐시", substring = true).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { completion!!(TimetableRemoteResult(failure = kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure.NETWORK)) }
+        compose.waitUntil { repository.state.value.failure != null }
+        compose.onNodeWithText("합성 캐시", substring = true).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertEquals(success, repository.state.value.succeededAt); model.refresh() }
+        compose.waitUntil { model.uiState.value.loading }
+        compose.runOnIdle { completion!!(TimetableRemoteResult(RemoteTimetable("2026", "2학기", emptyList()))) }
+        compose.waitUntil { repository.state.value.status == kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableStatus.EMPTY }
+        compose.onNodeWithText("합성 캐시", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("선택한 학기의 시간표 조회 결과가 0건입니다.").performScrollTo().assertIsDisplayed()
     }
 
     private fun launch() {

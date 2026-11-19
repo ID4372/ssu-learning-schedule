@@ -45,6 +45,7 @@ class TimetableViewModel(
             }
             val message = when {
                 selection.failure == SemesterFailure.SAVE -> "조회 학기 연결 저장에 실패했습니다. 다시 시도해 주세요."
+                current.failure == TimetableFailure.STORAGE -> "시간표 캐시를 읽거나 저장하지 못했습니다. 다시 시도해 주세요."
                 current.failure == TimetableFailure.NETWORK -> "네트워크 연결을 확인한 뒤 다시 시도해 주세요."
                 current.failure == TimetableFailure.SCOPE_MISMATCH -> "응답 학기가 요청과 다르거나 확인되지 않습니다. 시간표를 적용하지 않았습니다."
                 current.failure != null -> "시간표 서비스 조회에 실패했습니다. 다시 시도해 주세요."

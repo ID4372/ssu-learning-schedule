@@ -1,6 +1,10 @@
 package kr.ac.ssu.learningschedule.app
 
 import android.app.Application
+import androidx.room.Room
+import kr.ac.ssu.learningschedule.core.database.AppDatabase
+import kr.ac.ssu.learningschedule.core.database.SubjectStorageCoordinator
+import kr.ac.ssu.learningschedule.feature.timetable.data.cache.RoomTimetableCache
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.datastore.preferences.preferencesDataStore
@@ -24,11 +28,15 @@ class SsuScheduleApplication : Application() {
     private val lmsGateway by lazy {
         DefaultLmsGateway(applicationScope)
     }
+    private val database by lazy {
+        Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db").build()
+    }
+    private val subjectStorage by lazy { SubjectStorageCoordinator(database) }
     val timetableRepository by lazy {
         TimetableRepositoryImpl(
             authRepository, semesterRepository,
             LmsTimetableRemoteDataSource(lmsGateway, ::isNetworkAvailable),
-            applicationScope
+            applicationScope, cache = RoomTimetableCache(database, subjectStorage)
         )
     }
     private val lmsSource by lazy { LmsAuthDataSource(::isNetworkAvailable, lmsGateway) }
@@ -37,7 +45,7 @@ class SsuScheduleApplication : Application() {
         AuthRepositoryImpl(lmsSource) { completion ->
             applicationScope.launch {
                 val success = try {
-                    semesterRepository.clearForLogout()
+                    semesterRepository.clearForLogout { subjectStorage.clearPersonalData() }
                     true
                 } catch (_: Exception) { false }
                 completion(success)

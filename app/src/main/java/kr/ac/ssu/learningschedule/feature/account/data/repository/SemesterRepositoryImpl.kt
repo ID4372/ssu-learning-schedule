@@ -190,10 +190,11 @@ class SemesterRepositoryImpl(
     }
 
     /** Called by the existing authentication cleanup barrier, before new logins are allowed. */
-    suspend fun clearForLogout() = withContext(NonCancellable) {
+    suspend fun clearForLogout(clearCache: suspend () -> Unit = {}) = withContext(NonCancellable) {
         writes.withLock {
             mutableState.value = SemesterSelectionState()
             requests.clear()
+            clearCache()
             store.clear()
         }
     }
