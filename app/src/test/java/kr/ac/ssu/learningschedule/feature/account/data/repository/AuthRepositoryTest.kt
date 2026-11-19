@@ -169,6 +169,30 @@ class AuthRepositoryTest {
         assertFalse(failingRepository.state.value.toString().contains("synthetic-private-error"))
     }
 
+    @Test fun personalCleanupJoinsExistingBarrierAndOldSourceCallbackCannotRunItTwice() {
+        val controlled = ControlledSource()
+        var cleanups = 0
+        lateinit var finishPersonalCleanup: (Boolean) -> Unit
+        val coordinated = AuthRepositoryImpl(controlled) { completion ->
+            cleanups++
+            finishPersonalCleanup = completion
+        }
+        coordinated.login("synthetic-A", "synthetic-password")
+        controlled.finishLogin()
+        coordinated.logout()
+        val oldLibraryCleanup = controlled.cleanups.last()
+        oldLibraryCleanup(true)
+        coordinated.login("synthetic-B", "synthetic-password")
+        assertEquals(1, controlled.logins.size)
+        assertTrue(coordinated.state.value.isCleaningUp)
+        finishPersonalCleanup(true)
+        coordinated.login("synthetic-B", "synthetic-password")
+        controlled.finishLogin()
+        oldLibraryCleanup(true)
+        assertEquals(1, cleanups)
+        assertEquals("synthetic-B", coordinated.state.value.session?.studentNumber)
+    }
+
     private fun login() = LoginUseCase(repository)("synthetic-student", "synthetic-password")
 
     private class ControlledSource : AuthDataSource {

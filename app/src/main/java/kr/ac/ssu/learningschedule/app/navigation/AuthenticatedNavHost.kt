@@ -1,0 +1,84 @@
+package kr.ac.ssu.learningschedule.app.navigation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
+import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
+import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionContent
+import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: () -> Unit) {
+    val uiState by model.uiState.collectAsStateWithLifecycle()
+    val state = uiState.selection
+    // Session key drops navigation and local pending choices on every new authentication generation.
+    key(state.session) {
+        if (state.selected == null) {
+            Scaffold { padding ->
+                Column(
+                    Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("로그인 완료")
+                    SemesterSelectionContent(uiState, model::refresh, model::select)
+                    TextButton(onClick = onLogout) { Text("로그아웃") }
+                }
+            }
+        } else {
+            val controller = rememberNavController()
+            val entry by controller.currentBackStackEntryAsState()
+            val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route }
+                ?: AppDestination.HOME
+            Scaffold(
+                topBar = {
+                    TopAppBar(title = { Text(destination.title) }, navigationIcon = {
+                        if (destination == AppDestination.SETTINGS) {
+                            TextButton(onClick = { controller.popBackStack() }) { Text("뒤로") }
+                        }
+                    }, actions = {
+                        if (destination != AppDestination.SETTINGS) {
+                            TextButton(onClick = { controller.open(AppDestination.SETTINGS) }) { Text("설정") }
+                        }
+                    })
+                },
+                bottomBar = {
+                    if (destination != AppDestination.SETTINGS) PrimaryNavigation(destination, null, controller)
+                }
+            ) { padding ->
+                NavHost(controller, startDestination = AppDestination.HOME.route, modifier = Modifier.padding(padding)) {
+                    composable(AppDestination.HOME.route) { HomeScreen(selectedSemester = state.selected.displayName) }
+                    composable(AppDestination.SETTINGS.route) {
+                        SettingsScreen(uiState, model::refresh, model::select, onLogout)
+                    }
+                    for (other in listOf(AppDestination.TIMETABLE, AppDestination.LEARNING, AppDestination.NOTICE)) {
+                        composable(other.route) {
+                            Column(Modifier.padding(24.dp)) {
+                                Text("현재 선택 학기: ${state.selected.displayName}")
+                                Text("${other.title} 데이터 미조회 · 후속 모듈에서 연동합니다.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
