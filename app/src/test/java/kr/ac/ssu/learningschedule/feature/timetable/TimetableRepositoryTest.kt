@@ -1,6 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.timetable
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -13,6 +14,7 @@ import kr.ac.ssu.learningschedule.feature.account.data.integration.*
 import kr.ac.ssu.learningschedule.feature.account.data.repository.*
 import kr.ac.ssu.learningschedule.feature.account.domain.model.*
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.*
+import kr.ac.ssu.learningschedule.feature.timetable.data.matching.*
 import kr.ac.ssu.learningschedule.feature.timetable.data.repository.TimetableRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.*
 
@@ -112,7 +114,90 @@ class TimetableRepositoryTest {
         assertEquals(b, f.semesters.state.value.selected)
     }
 
+    @Test fun deployedPathPreservesSessionsAndRecordsUnavailableMetadata() = runTest {
+        val f = Fixture(backgroundScope); f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        val job = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); job.join()
+        val row = f.repository.state.value.snapshot!!.observations.single()
+        assertNotNull(row.session)
+        assertNull(row.subject!!.lmsCourseUrl)
+        assertEquals(CourseMatchStatus.UNMATCHED, row.courseMatch!!.status)
+        assertTrue(CourseMatchReason.CATALOG_UNAVAILABLE in row.courseMatch.reasons)
+        f.auth.logout(); runCurrent()
+        assertNull(f.repository.state.value.snapshot)
+    }
+
+    @Test fun metadataFailureAndInvalidIdsPreserveTimetableAndDoNotAttachUrls() = runTest {
+        val f = Fixture(backgroundScope); f.awaitCatalog = true
+        f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        for (invalid in listOf(false, true)) {
+            val job = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+            val (context, deferred) = f.catalogCalls.last()
+            if (invalid) deferred.complete(CourseCatalog(context, listOf(LmsCourseIdentity(null, 11, "합성 수업", null))))
+            else deferred.completeExceptionally(java.io.IOException("synthetic"))
+            job.join()
+            val row = f.repository.state.value.snapshot!!.observations.single()
+            assertNotNull(row.session)
+            assertNull(row.subject!!.lmsCourseUrl)
+            assertEquals(if (invalid) CourseMatchStatus.INVALID else CourseMatchStatus.UNMATCHED, row.courseMatch!!.status)
+            assertEquals(TimetableStatus.READY, f.repository.state.value.status)
+        }
+    }
+
+    @Test fun delayedCatalogCannotOverwriteNewSemesterOrNewerRequest() = runTest {
+        val f = Fixture(backgroundScope); f.awaitCatalog = true
+        f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        val old = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val oldCatalog = f.catalogCalls.last()
+        f.semesters.select(b); runCurrent()
+        assertNull(f.repository.state.value.snapshot)
+        f.semesters.select(a); runCurrent()
+        val newer = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val newerCatalog = f.catalogCalls.last()
+        val latest = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(empty()); runCurrent()
+        val latestCatalog = f.catalogCalls.last()
+        latestCatalog.second.complete(CourseCatalog(latestCatalog.first)); latest.join()
+        newerCatalog.second.complete(CourseCatalog(newerCatalog.first)); newer.join()
+        oldCatalog.second.complete(CourseCatalog(oldCatalog.first)); old.join()
+        assertEquals(TimetableStatus.EMPTY, f.repository.state.value.status)
+    }
+
+    @Test fun delayedCatalogFromUserADoesNotExposeDataOrExpireUserB() = runTest {
+        val f = Fixture(backgroundScope); f.awaitCatalog = true
+        f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        val old = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val oldCatalog = f.catalogCalls.last()
+        f.auth.logout(); runCurrent()
+        assertNull(f.repository.state.value.snapshot)
+        f.auth.login("synthetic-B", "synthetic"); runCurrent(); f.semesters.select(a)
+        val current = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val currentCatalog = f.catalogCalls.last()
+        currentCatalog.second.complete(CourseCatalog(currentCatalog.first)); current.join()
+        oldCatalog.second.complete(CourseCatalog(oldCatalog.first, availability = CourseCatalogAvailability.EXPIRED)); old.join()
+        assertEquals("synthetic-B", f.auth.state.value.session!!.studentNumber)
+        assertEquals(TimetableStatus.READY, f.repository.state.value.status)
+        assertEquals(currentCatalog.first, f.repository.state.value.context)
+    }
+
+    @Test fun currentCatalogExpirationAndSameAccountReloginInvalidateResults() = runTest {
+        val f = Fixture(backgroundScope); f.awaitCatalog = true
+        f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        val expired = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val expiration = f.catalogCalls.last()
+        expiration.second.complete(CourseCatalog(expiration.first, availability = CourseCatalogAvailability.EXPIRED))
+        expired.join(); runCurrent()
+        assertNull(f.repository.state.value.snapshot)
+        assertEquals(AuthFailure.EXPIRED, f.auth.state.value.failure)
+        f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        val old = launch { f.repository.refresh() }; runCurrent(); f.calls.last().second(populated()); runCurrent()
+        val beforeRelogin = f.catalogCalls.last()
+        f.auth.logout(); runCurrent(); f.auth.login("synthetic-A", "synthetic"); runCurrent(); f.semesters.select(a)
+        beforeRelogin.second.complete(CourseCatalog(beforeRelogin.first)); old.join(); runCurrent()
+        assertNull(f.repository.state.value.snapshot)
+    }
+
     private inner class Fixture(scope: CoroutineScope) {
+        var awaitCatalog = false
+        val catalogCalls = mutableListOf<Pair<SemesterRequestContext, CompletableDeferred<CourseCatalog>>>()
         var stored: SemesterOption? = null
         var failWrite = false
         val calls = mutableListOf<Pair<Semester, (TimetableRemoteResult) -> Unit>>()
@@ -132,6 +217,14 @@ class TimetableRepositoryTest {
             override suspend fun clear() { stored = null }
         }, scope)
         val repository = TimetableRepositoryImpl(auth, semesters,
-            TimetableRemoteDataSource { semester, _, completion -> calls += semester to completion }, scope)
+            TimetableRemoteDataSource { semester, _, completion -> calls += semester to completion }, scope,
+            CourseCatalogSource { context ->
+                if (!awaitCatalog) UnavailableCourseCatalogSource.load(context)
+                else {
+                    val deferred = CompletableDeferred<CourseCatalog>()
+                    catalogCalls += context to deferred
+                    deferred.await()
+                }
+            })
     }
 }
