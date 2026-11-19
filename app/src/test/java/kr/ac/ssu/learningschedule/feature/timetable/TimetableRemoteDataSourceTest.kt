@@ -1,0 +1,70 @@
+package kr.ac.ssu.learningschedule.feature.timetable
+
+import io.github.chlwhdtn03.LmsLoginResult
+import io.github.chlwhdtn03.LmsTermsResult
+import io.github.chlwhdtn03.LmsTimetableResult
+import io.github.chlwhdtn03.data.Lms.Timetable
+import io.github.chlwhdtn03.data.Lms.TimetableCell
+import io.github.chlwhdtn03.data.Lms.DayOfWeek
+import io.github.chlwhdtn03.data.Lms.Semester as ApiSemester
+import kr.ac.ssu.learningschedule.core.domain.model.Semester
+import kr.ac.ssu.learningschedule.core.integration.lms.LmsGateway
+import kr.ac.ssu.learningschedule.feature.timetable.data.remote.*
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure
+import org.junit.Assert.*
+import org.junit.Test
+
+class TimetableRemoteDataSourceTest {
+    private val gateway = RecordingGateway()
+    private val source = LmsTimetableRemoteDataSource(gateway) { true }
+    @Test fun allFourSemesterCodesAndExactYearReachExplicitApiOverload() {
+        for (term in ApiSemester.entries) {
+            source.fetch(Semester(2024, term.nameKor), { true }) {}
+            assertEquals("2024", gateway.year)
+            assertEquals(term, gateway.term)
+        }
+    }
+    @Test fun unsupportedScopeAndOfflineNeverCallGateway() {
+        var result: TimetableRemoteResult? = null
+        source.fetch(Semester(2026, "합성 수업"), { true }) { result = it }
+        assertEquals(TimetableFailure.SCOPE_MISMATCH, result!!.failure)
+        LmsTimetableRemoteDataSource(gateway) { false }.fetch(Semester(2026, "2학기"), { true }) { result = it }
+        assertEquals(TimetableFailure.NETWORK, result!!.failure)
+        assertNull(gateway.year)
+    }
+    @Test fun deployedDtoFieldsCopiedAndSuccessWithNullPayloadIsServiceError() {
+        val cell = TimetableCell(DayOfWeek.FRIDAY, "3교시", "(10:30-11:20)",
+            "합성 과목(분반)", "합성 수업", "10:30-11:45", "합성 강의실")
+        val mapped = source.fromApi(LmsTimetableResult(true, Timetable("2026학년도", "2학기", listOf(cell))))
+        val copied = mapped.timetable!!.cells.single()
+        assertEquals("FRIDAY", copied.day)
+        assertEquals(cell.subject, copied.name)
+        assertEquals(cell.period, copied.period)
+        assertEquals(cell.periodTime, copied.periodTime)
+        assertEquals(cell.time, copied.time)
+        assertEquals(cell.classroom, copied.classroom)
+        assertEquals(cell.professor, copied.professor)
+        assertEquals(TimetableFailure.SERVICE, source.fromApi(LmsTimetableResult(success = true)).failure)
+    }
+    @Test fun onlyVerifiedExpirationMessagesExpireAndUnknownErrorsAreNotEmpty() {
+        for (text in listOf("LMS 로그인이 되어있지 않습니다.", "ZCMW2102 Web Dynpro 로그인 세션이 유효하지 않습니다.")) {
+            assertEquals(TimetableFailure.EXPIRED, source.failure(text))
+        }
+        assertEquals(TimetableFailure.NETWORK, source.failure("Unable to resolve host synthetic.invalid"))
+        for (text in listOf(null, "401", "로그인 오류", "ZCMW2102 Web Dynpro 화면 세션을 초기화하지 못했습니다.")) {
+            assertEquals(TimetableFailure.SERVICE, source.failure(text))
+        }
+        val empty = source.fromApi(LmsTimetableResult(true, Timetable("2026", "2학기", emptyList())))
+        assertNull(empty.failure); assertTrue(empty.timetable!!.cells.isEmpty())
+    }
+    private class RecordingGateway : LmsGateway {
+        var year: String? = null
+        var term: ApiSemester? = null
+        override fun login(id: String, password: String, completion: (LmsLoginResult) -> Unit) = error("No school calls")
+        override fun logout(completion: (Boolean) -> Unit) = error("No school calls")
+        override fun terms(completion: (LmsTermsResult) -> Unit) = error("No school calls")
+        override fun timetable(year: String, term: ApiSemester, isAuthorized: () -> Boolean, completion: (LmsTimetableResult) -> Unit) {
+            this.year = year; this.term = term
+        }
+    }
+}

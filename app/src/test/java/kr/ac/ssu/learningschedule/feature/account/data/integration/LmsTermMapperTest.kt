@@ -40,7 +40,8 @@ class LmsTermMapperTest {
 
     @Test fun offlineAdapterDoesNotCallSchoolAndReportsNetworkFailure() {
         var result: SemesterListResult? = null
-        LmsAuthDataSource { false }.getTerms { result = it }
+        LmsAuthDataSource({ false }, kr.ac.ssu.learningschedule.core.integration.lms.DefaultLmsGateway(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))).getTerms { result = it }
         assertEquals(SemesterFailure.NETWORK, result?.failure)
     }
 }

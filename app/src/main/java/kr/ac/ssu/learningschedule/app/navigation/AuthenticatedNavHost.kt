@@ -13,17 +13,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionContent
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.LiveTimetableScreen
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +77,10 @@ internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: (
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
                     }
-                    for (other in listOf(AppDestination.TIMETABLE, AppDestination.LEARNING, AppDestination.NOTICE)) {
+                    composable(AppDestination.TIMETABLE.route) {
+                        LiveTimetableScreen(appTimetableViewModel())
+                    }
+                    for (other in listOf(AppDestination.LEARNING, AppDestination.NOTICE)) {
                         composable(other.route) {
                             Column(Modifier.padding(24.dp)) {
                                 Text("현재 선택 학기: ${state.selected.displayName}")
@@ -81,4 +92,21 @@ internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: (
             }
         }
     }
+}
+
+
+@Composable
+internal fun appTimetableViewModel(): TimetableViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(TimetableViewModel::class.java))
+                return TimetableViewModel(
+                    application.timetableRepository, application.semesterRepository, application.authRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
 }

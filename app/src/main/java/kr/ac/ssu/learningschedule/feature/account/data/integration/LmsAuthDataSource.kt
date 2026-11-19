@@ -1,12 +1,12 @@
 package kr.ac.ssu.learningschedule.feature.account.data.integration
 
-import io.github.chlwhdtn03.LmsApi
+import kr.ac.ssu.learningschedule.core.integration.lms.LmsGateway
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthFailure
 import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterFailure
 import kotlin.time.ExperimentalTime
 
-/** Sole LMS caller for M1.1. The application owns a single repository using this source. */
-class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean) : AuthDataSource, SemesterDataSource {
+/** Account mapping only; all calls share the process LMS gateway. */
+class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean, private val gateway: LmsGateway) : AuthDataSource, SemesterDataSource {
     @OptIn(ExperimentalTime::class)
     override fun getTerms(completion: (SemesterListResult) -> Unit) {
         try {
@@ -14,7 +14,7 @@ class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean) : AuthDat
                 completion(SemesterListResult(failure = SemesterFailure.NETWORK))
                 return
             }
-            LmsApi.getTerms { result ->
+            gateway.terms { result ->
                 if (result.success) {
                     completion(SemesterListResult(options = result.terms.map(LmsTermMapper::map)))
                 } else {
@@ -35,7 +35,7 @@ class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean) : AuthDat
                 completion(AuthFailure.NETWORK)
                 return
             }
-            LmsApi.loginLMS(studentNumber, password) { result ->
+            gateway.login(studentNumber, password) { result ->
                 val failure = if (result.success) null else LmsAuthErrorMapper.fromMessage(result.errorMessage)
                 completion(failure)
             }
@@ -46,7 +46,7 @@ class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean) : AuthDat
 
     override fun logout(completion: (Boolean) -> Unit) {
         try {
-            LmsApi.logout { completion(true) }
+            gateway.logout(completion)
         } catch (_: Exception) {
             completion(false)
         }
