@@ -13,6 +13,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -21,6 +24,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kr.ac.ssu.learningschedule.BuildConfig
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
+import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginUiState
+import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginViewModel
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
 import kr.ac.ssu.learningschedule.feature.account.presentation.login.LoginScreen
@@ -31,16 +41,66 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDet
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableScreen
 
 /**
- * 인증 구현 전의 시작 목적지는 항상 S01이다. 미리보기는 인증 상태를 생성하지 않는다.
- * Release 그래프에는 S02~S08을 등록하지 않아 복원 상태나 내부 경로로 우회할 수 없다.
- * 실제 인증에 따른 그래프 연결은 M1.1에서 별도로 구현한다.
+ * Authenticated content is selected by process authentication state, never preview routes.
+ * Release never registers the synthetic preview destinations.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppNavHost(
     navController: NavHostController = rememberNavController(),
-    isPreviewEnabled: Boolean = BuildConfig.DEBUG
+    isPreviewEnabled: Boolean = BuildConfig.DEBUG,
+    loginViewModel: LoginViewModel = appLoginViewModel()
 ) {
+    val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
+    if (uiState.isAuthenticated) {
+        Scaffold { padding ->
+            Column(Modifier.padding(padding).padding(24.dp)) {
+                Text("로그인 완료")
+                Text("학교 계정 인증이 완료되었습니다.")
+                Text("조회 학기 목록과 선택은 M1.2에서 구현할 예정입니다. 현재 학사정보를 조회하지 않습니다.")
+                TextButton(onClick = loginViewModel::logout) { Text("로그아웃") }
+            }
+        }
+    } else {
+        PreviewNavHost(navController, isPreviewEnabled, uiState, loginViewModel)
+    }
+}
+
+@Composable
+private fun appLoginViewModel(): LoginViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(LoginViewModel::class.java))
+                return LoginViewModel(application.authRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviewNavHost(
+    navController: NavHostController,
+    isPreviewEnabled: Boolean,
+    uiState: LoginUiState,
+    loginViewModel: LoginViewModel
+) {
+    LaunchedEffect(uiState.generation, uiState.isLoading) {
+        // Never restore a pre-logout route. Preview content itself contains no private data.
+        val currentRoute = navController.currentDestination?.route
+        // Recreating LOGIN while its request starts would discard the user's retry identity.
+        if (uiState.generation > 0 && !uiState.isLoading &&
+            currentRoute != null && currentRoute != AppDestination.LOGIN.route) {
+            navController.navigate(AppDestination.LOGIN.route) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
     val canPreview = BuildConfig.DEBUG && isPreviewEnabled
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route
@@ -95,6 +155,9 @@ internal fun AppNavHost(
         ) {
             composable(AppDestination.LOGIN.route) {
                 LoginScreen(
+                    uiState = uiState,
+                    onLogin = loginViewModel::login,
+                    onLogout = loginViewModel::logout,
                     onOpenPreview = if (canPreview) {
                         { navController.open(AppDestination.HOME) }
                     } else {
