@@ -40,7 +40,8 @@ import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeLis
 internal fun AuthenticatedNavHost(
     model: SemesterSelectionViewModel,
     onLogout: () -> Unit,
-    timetableViewModel: TimetableViewModel? = null
+    timetableViewModel: TimetableViewModel? = null,
+    homeClock: java.time.Clock = java.time.Clock.systemUTC()
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
@@ -61,6 +62,9 @@ internal fun AuthenticatedNavHost(
             val timetableModel = timetableViewModel ?: appTimetableViewModel()
             val timetableState by timetableModel.uiState.collectAsStateWithLifecycle()
             val controller = rememberNavController()
+            val openClass: (kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey) -> Unit = { key ->
+                timetableModel.selectClass(key)?.let { token -> controller.navigate("class-detail/$token") }
+            }
             val entry by controller.currentBackStackEntryAsState()
             val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route?.substringBefore("/") }
                 ?: AppDestination.HOME
@@ -83,15 +87,13 @@ internal fun AuthenticatedNavHost(
                 NavHost(controller, startDestination = AppDestination.HOME.route, modifier = Modifier.padding(padding)) {
                     composable(AppDestination.HOME.route) {
                         HomeScreen(selectedSemester = state.selected.displayName, timetable = timetableState,
-                            onTimetable = { controller.open(AppDestination.TIMETABLE) })
+                            onTimetable = { controller.open(AppDestination.TIMETABLE) }, onClass = openClass, clock = homeClock)
                     }
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
                     }
                     composable(AppDestination.TIMETABLE.route) {
-                        LiveTimetableScreen(timetableModel) { key ->
-                            timetableModel.selectClass(key)?.let { token -> controller.navigate("class-detail/$token") }
-                        }
+                        LiveTimetableScreen(timetableModel, openClass)
                     }
                     composable("class-detail/{selectionToken}") { detailEntry ->
                         ClassDetailScreen(timetableState, detailEntry.arguments?.getString("selectionToken"))
