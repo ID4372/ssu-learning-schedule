@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kr.ac.ssu.learningschedule.core.domain.model.ClassSession
 import kr.ac.ssu.learningschedule.core.domain.model.Semester
 import kr.ac.ssu.learningschedule.core.domain.model.Subject
+import kr.ac.ssu.learningschedule.core.sync.SyncAttemptResult
 import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterRequestContext
 
 /** Technical observation envelope, not an additional business domain entity. */
@@ -18,17 +19,25 @@ data class TimetableObservation(
     val sourceTime: String?,
     val classroom: String?,
     val session: ClassSession?,
-    val courseMatch: CourseMatchResult? = null
+    val courseMatch: CourseMatchResult? = null,
+    val sourceFields: TimetableSourceFields? = null
+)
+
+/** Fields before normalization, including unknown/missing day and blank names. No response body. */
+data class TimetableSourceFields(
+    val day: String?, val name: String?, val professor: String?, val classroom: String?
 )
 data class TimetableSnapshot(val semester: Semester, val observations: List<TimetableObservation>)
-enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH }
+enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE }
 enum class TimetableStatus { NOT_LOADED, NEEDS_SCOPE, LOADING, READY, EMPTY, FAILED }
 data class TimetableState(
     val context: SemesterRequestContext? = null,
     val status: TimetableStatus = TimetableStatus.NOT_LOADED,
     val snapshot: TimetableSnapshot? = null,
     val failure: TimetableFailure? = null,
-    val succeededAt: Instant? = null
+    val succeededAt: Instant? = null,
+    val attemptedAt: Instant? = null,
+    val attemptResult: SyncAttemptResult? = null
 )
 interface TimetableRepository {
     val state: StateFlow<TimetableState>

@@ -8,6 +8,7 @@ import kr.ac.ssu.learningschedule.core.domain.model.Subject
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.RemoteTimetable
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableObservation
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableSnapshot
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableSourceFields
 
 object TimetableMapper {
     /** Missing/mismatched response scope is an error, even if items is empty. */
@@ -29,7 +30,8 @@ object TimetableMapper {
             val session = if (subject != null && day != null && times != null) {
                 ClassSession(subject, day, classroom ?: "정보 없음", times.first, times.second)
             } else null
-            TimetableObservation(subject, name, day, cell.period, cell.periodTime, cell.time, classroom, session)
+            TimetableObservation(subject, name, day, cell.period, cell.periodTime, cell.time, classroom, session,
+                sourceFields = TimetableSourceFields(cell.day, cell.name, cell.professor, cell.classroom))
         }
         return TimetableSnapshot(requested.copy(subjects = subjects.values.toList()), observations)
     }
