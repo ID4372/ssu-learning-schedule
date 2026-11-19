@@ -32,6 +32,7 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
 
     // Duplicate OSGi descriptors from BC/jspecify; Android does not use the OSGi runtime.
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"

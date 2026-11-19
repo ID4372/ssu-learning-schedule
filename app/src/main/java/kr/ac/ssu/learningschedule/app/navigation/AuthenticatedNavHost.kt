@@ -32,6 +32,7 @@ import kr.ac.ssu.learningschedule.feature.account.presentation.semester.Semester
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.LiveTimetableScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel
+import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeListScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +81,8 @@ internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: (
                     composable(AppDestination.TIMETABLE.route) {
                         LiveTimetableScreen(appTimetableViewModel())
                     }
-                    for (other in listOf(AppDestination.LEARNING, AppDestination.NOTICE)) {
+                    composable(AppDestination.NOTICE.route) { LiveNoticeListScreen() }
+                    for (other in listOf(AppDestination.LEARNING)) {
                         composable(other.route) {
                             Column(Modifier.padding(24.dp)) {
                                 Text("현재 선택 학기: ${state.selected.displayName}")

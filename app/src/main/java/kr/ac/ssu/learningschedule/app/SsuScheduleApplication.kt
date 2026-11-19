@@ -3,6 +3,12 @@ package kr.ac.ssu.learningschedule.app
 import android.app.Application
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
+import kr.ac.ssu.learningschedule.core.database.MIGRATION_1_2
+import kr.ac.ssu.learningschedule.core.integration.notice.PublicNoticeClient
+import kr.ac.ssu.learningschedule.feature.notice.data.cache.RoomNoticeCache
+import kr.ac.ssu.learningschedule.feature.notice.data.remote.NoticeRemoteDataSource
+import kr.ac.ssu.learningschedule.feature.notice.data.repository.NoticeRepositoryImpl
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository
 import kr.ac.ssu.learningschedule.core.database.SubjectStorageCoordinator
 import kr.ac.ssu.learningschedule.feature.timetable.data.cache.RoomTimetableCache
 import android.net.ConnectivityManager
@@ -29,7 +35,11 @@ class SsuScheduleApplication : Application() {
         DefaultLmsGateway(applicationScope)
     }
     private val database by lazy {
-        Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db").build()
+        Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db")
+            .addMigrations(MIGRATION_1_2).build()
+    }
+    val noticeRepository: NoticeRepository by lazy {
+        NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))
     }
     private val subjectStorage by lazy { SubjectStorageCoordinator(database) }
     val timetableRepository by lazy {
