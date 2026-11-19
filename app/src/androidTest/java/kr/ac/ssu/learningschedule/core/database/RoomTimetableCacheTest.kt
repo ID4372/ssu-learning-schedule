@@ -47,6 +47,11 @@ class RoomTimetableCacheTest {
         assertNull(rows[3].sourceFields!!.day)
         assertTrue(rows.mapNotNull { it.subject }.all { it.lmsCourseUrl == null })
         assertEquals(3, database.timetableDao().read(a.key)!!.sessions.size)
+        val stored = database.timetableDao().read(a.key)!!
+        assertEquals(stored.metadata.snapshotId, restored.snapshot.storageIdentity!!.snapshotId)
+        assertEquals(stored.observations.sortedBy { it.ordinal }.map { it.id },
+            restored.snapshot.storageIdentity.observationIds)
+        assertEquals(restored.snapshot.storageIdentity, cache.read(a)!!.snapshot!!.storageIdentity)
     }
 
     @Test fun everyScopeDimensionIsIsolatedAndRefreshIssuesNewInternalKeys() = runBlocking {

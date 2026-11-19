@@ -1,9 +1,8 @@
 package kr.ac.ssu.learningschedule.app.navigation
 
-/**
- * S01~S08의 내부 진입 계약. 상세 화면은 데이터 연결 전까지 인자 없이 안내만 표시한다.
- * 실제 저장소 식별자와 사용자·학기 검증은 데이터 연동 단계에서 확정하며,
- * 도메인 객체·자격 증명·임의 식별자를 경로에 전달하지 않는다. 외부 딥링크는 제공하지 않는다.
+/** Internal destinations. Live S04 takes only an opaque, process-local selection token.
+ * Authentication and semester/snapshot checks run independently of navigation arguments.
+ * External deep links are not registered.
  */
 internal enum class AppDestination(val route: String, val title: String) {
     LOGIN("login", "로그인"),

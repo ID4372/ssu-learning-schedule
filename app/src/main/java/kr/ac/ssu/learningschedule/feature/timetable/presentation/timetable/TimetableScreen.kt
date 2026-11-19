@@ -30,8 +30,18 @@ internal fun TimetableScreen(onPreviewClass: () -> Unit) {
 
 
 @Composable
-internal fun LiveTimetableScreen(model: TimetableViewModel) {
+internal fun LiveTimetableScreen(model: TimetableViewModel, onClass: (TimetableClassKey) -> Unit = {}) {
     val state by model.uiState.collectAsStateWithLifecycle()
+    TimetableContent(state, model::bind, model::refresh, onClass)
+}
+
+@Composable
+internal fun TimetableContent(
+    state: TimetableUiState,
+    onBind: (kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterSelectionState, String, String) -> Unit,
+    onRefresh: () -> Unit,
+    onClass: (TimetableClassKey) -> Unit
+) {
     key(state.selection.session, state.selection.selectionGeneration) {
         var year by remember { mutableStateOf("") }
         var term by remember { mutableStateOf("") }
@@ -43,6 +53,12 @@ internal fun LiveTimetableScreen(model: TimetableViewModel) {
             Text("현재 선택 학기: ${state.selection.selected?.displayName ?: "미선택"}")
             Text("u-SAINT 조회 범위: ${state.scope ?: "연결 필요"}")
             Text(state.message)
+            OutlinedButton(onClick = onRefresh,
+                enabled = state.scope != null && !state.loading && !state.selection.isSaving) { Text("시간표 새로고침") }
+            state.lastSuccess?.let { Text("마지막 원본 조회 성공 (UTC): $it") }
+            Text("원본 식별자·분반이 없어 과목 묶음은 임시입니다. 요일은 API 해석값이며 공식 u-SAINT 대조가 필요합니다.")
+            WeeklyTimetableGrid(state.entries, onClass)
+            IncompleteTimetableEntries(state.entries, onClass)
             if (state.selection.selected != null) {
                 Text("선택한 LMS 학기와 같은 u-SAINT 학년도·학기를 직접 확인해 연결합니다. 자동 추정하지 않습니다.")
                 OutlinedTextField(
@@ -55,15 +71,10 @@ internal fun LiveTimetableScreen(model: TimetableViewModel) {
                     }
                 }
                 Button(
-                    onClick = { model.bind(state.selection, year, term) },
+                    onClick = { onBind(state.selection, year, term) },
                     enabled = year.matches(Regex("[1-9][0-9]{3}")) && term.isNotEmpty() && !state.selection.isSaving
                 ) { Text(if (state.selection.isSaving) "조회 학기 저장 중" else "이 학기에 연결해 저장") }
-                OutlinedButton(onClick = model::refresh,
-                    enabled = state.scope != null && !state.loading && !state.selection.isSaving) { Text("시간표 새로고침") }
             }
-            state.lastSuccess?.let { Text("마지막 조회 성공 (UTC): $it") }
-            Text("원본 식별자·분반이 없어 과목 묶음은 임시입니다. 요일은 API 해석값이며 공식 u-SAINT 대조가 필요합니다.")
-            for (row in state.rows) Text(row)
         }
     }
 }

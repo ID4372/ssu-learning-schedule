@@ -1,0 +1,98 @@
+package kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable
+
+import java.time.DayOfWeek
+import java.time.LocalTime
+import kotlin.math.ceil
+import kotlin.math.floor
+import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
+import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterSelectionState
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.*
+
+/** Process-local selection, never a business ID or a route containing account data. */
+data class TimetableClassKey(
+    val session: AuthSession,
+    val termId: Int,
+    val generation: Long,
+    val year: Int,
+    val term: String,
+    val snapshotId: String,
+    val observationId: String
+)
+
+data class TimetableEntry(val observation: TimetableObservation, val key: TimetableClassKey?) {
+    val title: String get() = observation.name?.takeIf(String::isNotBlank)
+        ?: observation.subject?.nameAndSection ?: "과목명 정보 없음"
+    val dayLabel: String get() = observation.session?.dayOfWeek?.koreanDay()
+        ?: observation.day?.koreanDay() ?: "요일 정보 없음"
+    val timeLabel: String get() = observation.session?.let { "${it.startTime}–${it.endTime}" }
+        ?: "시각 정보 불완전 (원본: ${observation.sourceTime?.takeIf(String::isNotBlank) ?: "정보 없음"})"
+    val roomLabel: String get() = observation.classroom?.takeIf(String::isNotBlank) ?: "정보 없음"
+    val description: String get() = "$title · $dayLabel · $timeLabel · 강의실 $roomLabel"
+}
+
+fun DayOfWeek.koreanDay(): String = listOf("월", "화", "수", "목", "금", "토", "일")[value - 1] + "요일"
+
+/** Revalidate on every render, independently of repository observer scheduling. */
+fun visibleTimetable(result: TimetableState, selection: SemesterSelectionState, session: AuthSession?): TimetableState {
+    val context = result.context ?: return TimetableState()
+    val semester = selection.selected?.semester
+    val snapshot = result.snapshot
+    val valid = session != null && selection.session == session && context.session == session &&
+        context.termId == selection.selected?.lmsTermId && context.scope == "timetable" &&
+        context.selectionGeneration == selection.selectionGeneration &&
+        (snapshot == null || (snapshot.semester.academicYear == semester?.academicYear &&
+            snapshot.semester.term == semester.term))
+    return if (valid) result else TimetableState()
+}
+
+fun timetableEntries(state: TimetableState): List<TimetableEntry> {
+    val snapshot = state.snapshot ?: return emptyList()
+    val context = state.context
+    val identity = snapshot.storageIdentity
+    // An ambiguous/corrupt envelope must never open a different row.
+    val validKeys = identity != null && identity.snapshotId.isNotBlank() &&
+        identity.observationIds.none(String::isBlank) && identity.observationIds.size == snapshot.observations.size &&
+        identity.observationIds.toSet().size == identity.observationIds.size
+    return snapshot.observations.mapIndexed { index, row ->
+        val key = if (validKeys && context?.termId != null) TimetableClassKey(
+            context.session, context.termId, context.selectionGeneration,
+            snapshot.semester.academicYear, snapshot.semester.term,
+            requireNotNull(identity).snapshotId, identity.observationIds[index]) else null
+        TimetableEntry(row, key)
+    }
+}
+
+fun resolveTimetableEntry(key: TimetableClassKey, result: TimetableState,
+    selection: SemesterSelectionState, session: AuthSession?): TimetableEntry? =
+    timetableEntries(visibleTimetable(result, selection, session)).singleOrNull { it.key == key }
+
+data class PositionedClass(val entry: TimetableEntry, val lane: Int, val start: Float, val end: Float)
+data class TimetableDay(val day: DayOfWeek, val lanes: Int, val classes: List<PositionedClass>)
+data class WeeklyTimetable(val startMinute: Int, val endMinute: Int, val days: List<TimetableDay>)
+
+private fun LocalTime.minute(): Float = toSecondOfDay() / 60f + nano / 60_000_000_000f
+
+/** Minimum visual duration keeps even short classes touchable; labels always show real times.
+ * Lane allocation considers visual bounds as well as actual overlaps, so no hit target is covered.
+ */
+fun weeklyTimetable(entries: List<TimetableEntry>): WeeklyTimetable? {
+    val sessions = entries.filter { it.observation.session != null }
+    if (sessions.isEmpty()) return null
+    val days = DayOfWeek.entries.filter { day -> day.value <= 5 || sessions.any { it.observation.session!!.dayOfWeek == day } }
+        .map { day ->
+            val laneEnds = mutableListOf<Float>()
+            val positioned = sessions.filter { it.observation.session!!.dayOfWeek == day }
+                .sortedBy { it.observation.session!!.startTime }.map { entry ->
+                    val session = requireNotNull(entry.observation.session)
+                    val start = session.startTime.minute()
+                    val end = maxOf(session.endTime.minute(), start + 48f)
+                    var lane = laneEnds.indexOfFirst { it <= start }
+                    if (lane == -1) { lane = laneEnds.size; laneEnds.add(end) } else laneEnds[lane] = end
+                    PositionedClass(entry, lane, start, end)
+                }
+            TimetableDay(day, maxOf(1, laneEnds.size), positioned)
+        }
+    val start = floor(sessions.minOf { it.observation.session!!.startTime.minute() } / 60).toInt() * 60
+    val end = ceil(sessions.maxOf { it.observation.session!!.endTime.minute() } / 60).toInt() * 60
+    return WeeklyTimetable(start, end, days)
+}

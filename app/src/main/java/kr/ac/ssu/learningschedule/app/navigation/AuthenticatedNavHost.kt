@@ -30,13 +30,18 @@ import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionContent
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDetailScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.LiveTimetableScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeListScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: () -> Unit) {
+internal fun AuthenticatedNavHost(
+    model: SemesterSelectionViewModel,
+    onLogout: () -> Unit,
+    timetableViewModel: TimetableViewModel? = null
+) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
     // Session key drops navigation and local pending choices on every new authentication generation.
@@ -53,14 +58,16 @@ internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: (
                 }
             }
         } else {
+            val timetableModel = timetableViewModel ?: appTimetableViewModel()
+            val timetableState by timetableModel.uiState.collectAsStateWithLifecycle()
             val controller = rememberNavController()
             val entry by controller.currentBackStackEntryAsState()
-            val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route }
+            val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route?.substringBefore("/") }
                 ?: AppDestination.HOME
             Scaffold(
                 topBar = {
                     TopAppBar(title = { Text(destination.title) }, navigationIcon = {
-                        if (destination == AppDestination.SETTINGS) {
+                        if (destination == AppDestination.SETTINGS || destination == AppDestination.CLASS_DETAIL) {
                             TextButton(onClick = { controller.popBackStack() }) { Text("뒤로") }
                         }
                     }, actions = {
@@ -70,16 +77,24 @@ internal fun AuthenticatedNavHost(model: SemesterSelectionViewModel, onLogout: (
                     })
                 },
                 bottomBar = {
-                    if (destination != AppDestination.SETTINGS) PrimaryNavigation(destination, null, controller)
+                    if (destination != AppDestination.SETTINGS) PrimaryNavigation(destination, AppDestination.TIMETABLE, controller)
                 }
             ) { padding ->
                 NavHost(controller, startDestination = AppDestination.HOME.route, modifier = Modifier.padding(padding)) {
-                    composable(AppDestination.HOME.route) { HomeScreen(selectedSemester = state.selected.displayName) }
+                    composable(AppDestination.HOME.route) {
+                        HomeScreen(selectedSemester = state.selected.displayName, timetable = timetableState,
+                            onTimetable = { controller.open(AppDestination.TIMETABLE) })
+                    }
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
                     }
                     composable(AppDestination.TIMETABLE.route) {
-                        LiveTimetableScreen(appTimetableViewModel())
+                        LiveTimetableScreen(timetableModel) { key ->
+                            timetableModel.selectClass(key)?.let { token -> controller.navigate("class-detail/$token") }
+                        }
+                    }
+                    composable("class-detail/{selectionToken}") { detailEntry ->
+                        ClassDetailScreen(timetableState, detailEntry.arguments?.getString("selectionToken"))
                     }
                     composable(AppDestination.NOTICE.route) { LiveNoticeListScreen() }
                     for (other in listOf(AppDestination.LEARNING)) {
