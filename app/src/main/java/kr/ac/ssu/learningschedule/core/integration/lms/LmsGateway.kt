@@ -4,13 +4,17 @@ import io.github.chlwhdtn03.LmsApi
 import io.github.chlwhdtn03.LmsLoginResult
 import io.github.chlwhdtn03.LmsTermsResult
 import io.github.chlwhdtn03.LmsTimetableResult
+import io.github.chlwhdtn03.LmsSubjectsResult
+import io.github.chlwhdtn03.data.Lms.Term
 import io.github.chlwhdtn03.data.Lms.Semester
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import kotlin.time.ExperimentalTime
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Application singleton: every production LMS operation uses this session boundary. */
 @OptIn(ExperimentalTime::class)
@@ -19,6 +23,10 @@ interface LmsGateway {
     fun logout(completion: (Boolean) -> Unit)
     fun terms(completion: (LmsTermsResult) -> Unit)
     fun timetable(year: String, term: Semester, isAuthorized: () -> Boolean, completion: (LmsTimetableResult) -> Unit)
+    fun learning(term: Term, compareSubjects: Boolean, isAuthorized: () -> Boolean,
+        completion: (LmsSubjectsResult) -> Unit) {
+        completion(LmsSubjectsResult(success = false))
+    }
 }
 
 @OptIn(ExperimentalTime::class)
@@ -67,6 +75,30 @@ class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
                 catch (e: Exception) { LmsTimetableResult(success = false, errorMessage = safeError(e)) }
             }
             completion(result)
+        }
+    }
+
+    override fun learning(term: Term, compareSubjects: Boolean, isAuthorized: () -> Boolean,
+        completion: (LmsSubjectsResult) -> Unit) {
+        val epoch = boundary.snapshot()
+        scope.launch {
+            val result = boundary.read(epoch, { LmsSubjectsResult(success = false) }, isAuthorized) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        awaitCallback<LmsSubjectsResult> { done ->
+                            if (compareSubjects) LmsApi.getSubjects(term, completion = done)
+                            else LmsApi.getTodoList(term, completion = done)
+                        }
+                    }
+                } catch (e: Exception) {
+                    LmsSubjectsResult(success = false, errorMessage = safeError(e))
+                }
+            }
+            // Never forward a prior account/term payload after its uncancellable call returns.
+            withContext(Dispatchers.Default) {
+                completion(if (epoch == boundary.snapshot() && isAuthorized()) result
+                    else LmsSubjectsResult(success = false))
+            }
         }
     }
 

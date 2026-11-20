@@ -50,6 +50,14 @@ class SsuScheduleApplication : Application() {
         )
     }
     private val lmsSource by lazy { LmsAuthDataSource(::isNetworkAvailable, lmsGateway) }
+    val learningRepository: kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningRepository by lazy {
+        kr.ac.ssu.learningschedule.feature.learning.data.repository.LearningRepositoryImpl(
+            authRepository, semesterRepository,
+            kr.ac.ssu.learningschedule.feature.learning.data.remote.LmsLearningRemoteDataSource(
+                lmsGateway, ::isNetworkAvailable),
+            applicationScope
+        )
+    }
     // One process-local session owner; recreation never creates a second LMS caller.
     val authRepository: AuthRepository by lazy {
         AuthRepositoryImpl(lmsSource) { completion ->
