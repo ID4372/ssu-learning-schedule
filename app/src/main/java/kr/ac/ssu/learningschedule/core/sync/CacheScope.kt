@@ -14,5 +14,5 @@ data class CacheScope(val owner: String, val lmsTermId: Int, val academicYear: I
     }
 }
 
-enum class SyncAttemptResult { SUCCESS, EMPTY, FAILED }
+enum class SyncAttemptResult { SUCCESS, EMPTY, FAILED, PARTIAL }
 enum class SyncFailureCode { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE }

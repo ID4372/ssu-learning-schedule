@@ -33,7 +33,7 @@ class SubjectStorageCoordinator(private val database: AppDatabase) {
     }
 
     /** M2 must supply an independently verified existing subject key, never a name lookup.
-     * Called inside the same write barrier/transaction as its future learning-item insertion.
+     * Called inside the same write barrier/transaction as learning-item insertion when shared identity is verified.
      */
     suspend fun retainLearningReference(scope: CacheScope, subjectId: String, referenceKey: String) =
         database.withTransaction {
@@ -41,6 +41,32 @@ class SubjectStorageCoordinator(private val database: AppDatabase) {
             require(timetable.subject(subjectId)?.scopeKey == scope.key)
             timetable.insertReferences(listOf(SubjectReferenceEntity(subjectId, "learning", referenceKey)))
         }
+
+    /** Learning owns independent references; timetable refreshes cannot release these pins.
+     * The repository holds the existing semester write barrier around this entire transaction.
+     */
+    suspend fun replaceLearning(metadataValue: SyncMetadataEntity, courses: List<LearningCourseEntity>,
+        items: List<LearningItemEntity>, subjects: List<SubjectEntity>, completeCourses: Set<Int>,
+        completeSnapshot: Boolean) = database.withTransaction {
+        val learning = database.learningDao()
+        val key = metadataValue.scopeKey
+        require(metadataValue.source.startsWith("learning:"))
+        require(courses.all { it.scopeKey == key && it.courseId > 0 })
+        require(items.all { it.scopeKey == key && it.courseId in courses.map { course -> course.courseId } })
+        require(items.all { row -> subjects.any { it.id == row.subjectId } })
+        metadata.put(metadataValue)
+        if (completeSnapshot) learning.deleteMissingCourses(key, courses.map { it.courseId })
+        for (courseId in completeCourses) learning.deleteItems(key, courseId)
+        learning.putCourses(courses)
+        learning.putSubjects(subjects)
+        learning.putItems(items)
+        learning.deleteReferences(key)
+        val retained = learning.subjects(key).distinctBy { it.id }
+        learning.putReferences(retained.map { SubjectReferenceEntity(it.id, "learning", key) })
+        // Query scopes share LMS subjects, but never a name-inferred timetable subject.
+        val subjectScope = CacheScope(metadataValue.owner, metadataValue.lmsTermId, 0, "", "learning")
+        timetable.pruneUnreferenced(subjectScope.key)
+    }
 
     suspend fun recordFailure(scope: CacheScope, attemptedAt: Long, code: SyncFailureCode) = database.withTransaction {
         val old = metadata.read(scope.key)
@@ -51,6 +77,7 @@ class SubjectStorageCoordinator(private val database: AppDatabase) {
 
     /** Only invoked after immediate auth invalidation, while holding the existing write barrier. */
     suspend fun clearPersonalData() = database.withTransaction {
+        database.learningDao().clear()
         timetable.clearObservations()
         timetable.clearReferences()
         timetable.clearSubjects()

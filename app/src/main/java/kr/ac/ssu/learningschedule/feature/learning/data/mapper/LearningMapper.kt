@@ -5,6 +5,7 @@ import kr.ac.ssu.learningschedule.core.domain.model.LearningItemType
 import kr.ac.ssu.learningschedule.core.domain.model.Subject
 import kr.ac.ssu.learningschedule.feature.learning.data.remote.RemoteLearningCourse
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry
+import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningDeadlineCandidates
 
 class LearningMapping(
     val entries: List<LearningEntry>, val permissionFailedCourses: Int,
@@ -61,7 +62,9 @@ object LearningMapper {
                 } else rejected++ // Keep visible but do not invent a persistent identifier.
                 // M2.3 must verify deadline semantics; do not combine candidate fields.
                 entries += LearningEntry(course.id, key,
-                    LearningItem(subject, item.title, type, dueAt = null, lmsItemUrl = item.url?.takeIf { it.isNotBlank() }))
+                    LearningItem(subject, item.title, type, dueAt = null, lmsItemUrl = item.url?.takeIf { it.isNotBlank() }),
+                    LearningDeadlineCandidates(item.deadlines.dueDate, item.deadlines.dueAt,
+                        item.deadlines.submissionDeadline, item.deadlines.lateAt, item.deadlines.lockAt))
             }
         }
         return LearningMapping(entries, courses.count { it.permissionFailed }, rejected, duplicates)
