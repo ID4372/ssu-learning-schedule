@@ -111,11 +111,11 @@ class NoticeListUiTest {
         scrollToText(title).assertIsDisplayed()
     }
 
-    @Test fun compactDarkScreenKeepsLongTitleMultipleCategoriesAndNoExternalClick() {
+    @Test fun compactDarkScreenKeepsLongTitleMultipleCategoriesAndOriginalLink() {
         runBlocking { repo.refresh() }
         launch(dark = true, compact = true)
         awaitState { it.notices.isNotEmpty() }
-        scrollToText(title).assertIsDisplayed().assertHasNoClickAction()
+        scrollToText(title).assertIsDisplayed().assertHasClickAction()
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val output = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "m3-3-dark-list.png")
         output.outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -126,7 +126,7 @@ class NoticeListUiTest {
         val controls = compose.onRoot().captureToImage().asAndroidBitmap()
         val controlsFile = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "m3-3-dark-controls.png")
         controlsFile.outputStream().use { controls.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        compose.onNodeWithText("원문 열기").assertDoesNotExist()
+        scrollToText("공지 원문 열기").assertIsDisplayed()
     }
 
     @Test fun categoryMenuSelectionAndDeadlineRestrictionAreAccessible() {

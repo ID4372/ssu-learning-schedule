@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeClasses
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeClassCards
 import kr.ac.ssu.learningschedule.core.domain.model.*
-import kr.ac.ssu.learningschedule.feature.timetable.infrastructure.browser.ExternalLinkLauncher
+import kr.ac.ssu.learningschedule.core.platform.browser.ExternalLinkLauncher
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableObservation
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.*
@@ -100,14 +100,14 @@ class HomeClassesUiTest {
     @Test fun launchContractHasOnlyApprovedUrlAndFailureIsContained() {
         val link = ResolveCourseLinkUseCase { it.toString() == "https://courses.example.test/course/A" }(entries[0].observation.subject) as CourseLink.Available
         var captured: Intent? = null
-        assertTrue(ExternalLinkLauncher { captured = it }.open(link))
+        assertTrue(ExternalLinkLauncher { captured = it }.open(link.url))
         assertEquals(Intent.ACTION_VIEW, captured!!.action)
         assertEquals(link.url, captured!!.dataString)
         assertNull(captured!!.extras)
         assertNull(captured!!.clipData)
         assertTrue(captured!!.hasCategory(Intent.CATEGORY_BROWSABLE))
-        assertFalse(ExternalLinkLauncher { throw ActivityNotFoundException() }.open(link))
-        assertFalse(ExternalLinkLauncher { throw SecurityException() }.open(link))
+        assertFalse(ExternalLinkLauncher { throw ActivityNotFoundException() }.open(link.url))
+        assertFalse(ExternalLinkLauncher { throw SecurityException() }.open(link.url))
     }
     @Test fun verifiedSyntheticDetailLaunchFailureShowsMessage() {
         val state = TimetableUiState(detailToken = "opaque", detail = entries[0])

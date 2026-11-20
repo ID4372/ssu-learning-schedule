@@ -35,7 +35,8 @@ internal fun LiveNoticeListScreen(model: NoticeListViewModel = appNoticeViewMode
 
 @Composable
 internal fun NoticeListContent(ui: NoticeListUiState, onRefresh: () -> Unit,
-    onCategory: (String?) -> Unit, onRetryCategories: () -> Unit) {
+    onCategory: (String?) -> Unit, onRetryCategories: () -> Unit,
+    launch: ((String) -> Boolean)? = null) {
     val state = ui.snapshot
     var categoryMenu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().testTag("notice_list"), contentPadding = PaddingValues(16.dp),
@@ -85,15 +86,12 @@ internal fun NoticeListContent(ui: NoticeListUiState, onRefresh: () -> Unit,
         }
         items(ui.notices, key = { it.key.cacheKey }) { identified ->
             val notice = identified.notice
-            // Non-clickable until M3.4. Text remains selectable by accessibility services.
-            Card(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(notice.title, style = MaterialTheme.typography.titleMedium)
-                    Text("출처: SCATCH · ${notice.source}")
-                    Text("게시일: ${notice.postedDate}")
-                    Text("분야: ${notice.categories.joinToString(" · ") { it.name }}")
-                    Text(notice.dueAt?.let { "마감: ${noticeTime(it)}" } ?: "마감: 정보 없음")
-                }
+            NoticeLinkCard(notice.originalUrl, Modifier.fillMaxWidth().heightIn(min = 48.dp), launch) {
+                Text(notice.title, style = MaterialTheme.typography.titleMedium)
+                Text("출처: SCATCH · ${notice.source}")
+                Text("게시일: ${notice.postedDate}")
+                Text("분야: ${notice.categories.joinToString(" · ") { it.name }}")
+                Text(notice.dueAt?.let { "마감: ${noticeTime(it)}" } ?: "마감: 정보 없음")
             }
         }
         item {
@@ -123,18 +121,19 @@ internal fun noticeMessage(state: NoticeSnapshot): String? = when {
     else -> null
 }
 
-private fun noticeTime(time: Instant): String = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+internal fun noticeTime(time: Instant): String = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     .withZone(ZoneId.of("Asia/Seoul")).format(time) + " KST"
 
 @Composable
-private fun appNoticeViewModel(): NoticeListViewModel {
+internal fun appNoticeViewModel(repository: NoticeRepository? = null): NoticeListViewModel {
     val application = LocalContext.current.applicationContext as SsuScheduleApplication
-    val factory = remember(application) {
+    val source = repository ?: application.noticeRepository
+    val factory = remember(source) {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 require(modelClass.isAssignableFrom(NoticeListViewModel::class.java))
-                return NoticeListViewModel(application.noticeRepository) as T
+                return NoticeListViewModel(source) as T
             }
         }
     }

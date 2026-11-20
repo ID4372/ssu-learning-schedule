@@ -27,6 +27,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
+import kr.ac.ssu.learningschedule.app.home.presentation.RecentNoticesViewModel
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionContent
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
@@ -34,6 +35,8 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDet
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.LiveTimetableScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeListScreen
+import kr.ac.ssu.learningschedule.feature.notice.presentation.list.appNoticeViewModel
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,7 +44,8 @@ internal fun AuthenticatedNavHost(
     model: SemesterSelectionViewModel,
     onLogout: () -> Unit,
     timetableViewModel: TimetableViewModel? = null,
-    homeClock: java.time.Clock = java.time.Clock.systemUTC()
+    homeClock: java.time.Clock = java.time.Clock.systemUTC(),
+    noticeRepository: NoticeRepository? = null
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
@@ -86,8 +90,12 @@ internal fun AuthenticatedNavHost(
             ) { padding ->
                 NavHost(controller, startDestination = AppDestination.HOME.route, modifier = Modifier.padding(padding)) {
                     composable(AppDestination.HOME.route) {
+                        val recentModel = appRecentNoticesViewModel(noticeRepository)
+                        val recentState by recentModel.uiState.collectAsStateWithLifecycle()
                         HomeScreen(selectedSemester = state.selected.displayName, timetable = timetableState,
-                            onTimetable = { controller.open(AppDestination.TIMETABLE) }, onClass = openClass, clock = homeClock)
+                            onTimetable = { controller.open(AppDestination.TIMETABLE) }, onClass = openClass, clock = homeClock,
+                            recentNotices = recentState, onRefreshNotices = recentModel::refresh,
+                            onAllNotices = { controller.open(AppDestination.NOTICE) })
                     }
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
@@ -98,7 +106,7 @@ internal fun AuthenticatedNavHost(
                     composable("class-detail/{selectionToken}") { detailEntry ->
                         ClassDetailScreen(timetableState, detailEntry.arguments?.getString("selectionToken"))
                     }
-                    composable(AppDestination.NOTICE.route) { LiveNoticeListScreen() }
+                    composable(AppDestination.NOTICE.route) { LiveNoticeListScreen(appNoticeViewModel(noticeRepository)) }
                     for (other in listOf(AppDestination.LEARNING)) {
                         composable(other.route) {
                             Column(Modifier.padding(24.dp)) {
@@ -111,6 +119,22 @@ internal fun AuthenticatedNavHost(
             }
         }
     }
+}
+
+@Composable
+internal fun appRecentNoticesViewModel(repository: NoticeRepository? = null): RecentNoticesViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val source = repository ?: application.noticeRepository
+    val factory = remember(source) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(RecentNoticesViewModel::class.java))
+                return RecentNoticesViewModel(source) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
 }
 
 

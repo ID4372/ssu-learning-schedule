@@ -38,6 +38,10 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import kr.ac.ssu.learningschedule.core.integration.notice.*
+import kr.ac.ssu.learningschedule.feature.notice.data.cache.RoomNoticeCache
+import kr.ac.ssu.learningschedule.feature.notice.data.remote.NoticeRemoteDataSource
+import kr.ac.ssu.learningschedule.feature.notice.data.repository.NoticeRepositoryImpl
 
 /** Synthetic data, real Room and production authenticated NavHost; preview is disabled. */
 class WeeklyTimetableUiTest {
@@ -55,6 +59,12 @@ class WeeklyTimetableUiTest {
         TimetableRemoteDataSource { _, _, callback -> completion = callback }, semesters.scope,
         cache = RoomTimetableCache(database, SubjectStorageCoordinator(database)))
     private val model = TimetableViewModel(repository, semesters.repository, auth)
+    private val notices = NoticeRepositoryImpl(NoticeRemoteDataSource(NoticeClient { request ->
+        if (request == NoticeRequest.Categories) NoticeHttpResponse(200,
+            """{"data":{"categories":[]},"error":null}""")
+        else NoticeHttpResponse(200,
+            """{"data":{"items":[{"title":"합성 최근 공지","date":"2026-11-20","department":"합성 팀","link":"https://scatch.ssu.ac.kr/test-notice","category":"학사"}],"currentPage":1,"totalPages":1,"empty":false},"error":null}""")
+    }), cache = RoomNoticeCache(database))
     @After fun close() {
         model.viewModelScope.cancel(); login.viewModelScope.cancel(); semesters.close(); database.close()
     }
@@ -92,7 +102,7 @@ class WeeklyTimetableUiTest {
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                     SsuScheduleTheme(darkTheme = dark) {
                         AppNavHost(isPreviewEnabled = false, loginViewModel = login,
-                            semesterViewModel = semesters.model, timetableViewModel = model)
+                            semesterViewModel = semesters.model, timetableViewModel = model, noticeRepository = notices)
                     }
                 }
             }
@@ -125,7 +135,7 @@ class WeeklyTimetableUiTest {
             SsuScheduleTheme {
                 kr.ac.ssu.learningschedule.app.navigation.AuthenticatedNavHost(
                     semesters.model, { auth.logout() }, model,
-                    java.time.Clock.fixed(java.time.Instant.parse("2026-11-15T22:20:00Z"), java.time.ZoneOffset.UTC))
+                    java.time.Clock.fixed(java.time.Instant.parse("2026-11-15T22:20:00Z"), java.time.ZoneOffset.UTC), notices)
             }
         }
         val lastSuccess = model.uiState.value.lastSuccess
@@ -162,6 +172,27 @@ class WeeklyTimetableUiTest {
         compose.runOnIdle { assertNull(model.selectClass(first)) }
         assertNull(model.uiState.value.detail)
         assertNotEquals(first.generation, model.uiState.value.entries.first().key!!.generation)
+    }
+    @Test fun recentNoticeAllLinkAndBottomTabReachS07AcrossSemesterChangeAndLogout() {
+        prepare(); launch()
+        click("홈")
+        compose.onNodeWithText("합성 최근 공지").performScrollTo().assertIsDisplayed()
+        val a = semesters.repository.state.value.selected!!
+        val b = semesters.repository.state.value.options.single { it.lmsTermId == 12 }
+        compose.runOnIdle { runBlocking { semesters.repository.select(b) } }
+        compose.onNodeWithText("현재 선택 학기: 합성 학기 B").performScrollTo().assertExists()
+        compose.onNodeWithText("합성 최근 공지").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { runBlocking { semesters.repository.select(a) } }
+        compose.onNodeWithText("학교 공지 전체 보기").performScrollTo().performClick()
+        compose.onNodeWithTag("notice_list").assertExists()
+        compose.onNodeWithTag("notice_list").performScrollToNode(hasText("합성 최근 공지"))
+        compose.onNodeWithText("출처: SCATCH · 합성 팀").assertExists()
+        click("홈"); click("학교 공지")
+        compose.onNodeWithTag("notice_list").assertExists()
+        compose.runOnIdle { auth.logout() }
+        compose.onNodeWithTag("notice_list").assertDoesNotExist()
+        compose.onNodeWithText("합성 최근 공지").assertDoesNotExist()
+        compose.onNodeWithText("학번").assertIsDisplayed()
     }
     @Test fun newSnapshotInvalidatesOpenDetailAndLogoutReturnsToLogin() {
         prepare(); launch(); openClass(0)
