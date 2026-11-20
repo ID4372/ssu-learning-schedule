@@ -1,5 +1,6 @@
 package kr.ac.ssu.learningschedule.feature.learning.data.cache
 
+import kr.ac.ssu.learningschedule.feature.learning.data.mapper.LearningDeadlineResolver
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.map
 import kr.ac.ssu.learningschedule.core.database.*
@@ -18,10 +19,12 @@ class RoomLearningCache(private val database: AppDatabase) : LearningCache {
         val subjects = dao.subjects(scope.key).associate { it.id to Subject(it.name) }
         val entries = stored.items.sortedBy { it.id }.map { row ->
             require(row.scopeKey == scope.key)
+            val deadlines = LearningDeadlineCandidates(row.dueDate, row.dueAt,
+                row.submissionDeadline, row.lateAt, row.lockAt)
             val entry = LearningEntry(row.courseId, row.sourceKey,
                 LearningItem(subjects.getValue(row.subjectId), row.title, LearningItemType.valueOf(row.itemType),
-                    lmsItemUrl = row.url),
-                LearningDeadlineCandidates(row.dueDate, row.dueAt, row.submissionDeadline, row.lateAt, row.lockAt))
+                    dueAt = LearningDeadlineResolver.resolve(deadlines), lmsItemUrl = row.url),
+                deadlines)
             require(row.id == LearningIdentity.item(scope, entry))
             require(row.subjectId == LearningIdentity.subject(scope, row.courseId))
             entry

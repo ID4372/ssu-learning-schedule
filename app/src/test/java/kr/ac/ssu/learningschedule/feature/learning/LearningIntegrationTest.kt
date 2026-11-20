@@ -33,7 +33,7 @@ class LearningIntegrationTest {
         assertEquals(2, result.entries.size)
         assertSame(result.entries[0].item.subject, result.entries[1].item.subject)
         assertNull(result.entries[0].item.classSession)
-        assertNull(result.entries[0].item.dueAt)
+        assertEquals(java.time.Instant.parse(dates.dueAt), result.entries[0].item.dueAt)
         assertEquals("2026-11-21T00:00:00Z", dates.submissionDeadline)
     }
 

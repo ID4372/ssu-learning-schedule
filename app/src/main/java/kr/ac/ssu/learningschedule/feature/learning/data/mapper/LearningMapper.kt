@@ -60,11 +60,12 @@ object LearningMapper {
                         continue
                     }
                 } else rejected++ // Keep visible but do not invent a persistent identifier.
-                // M2.3 must verify deadline semantics; do not combine candidate fields.
+                val deadlines = LearningDeadlineCandidates(item.deadlines.dueDate, item.deadlines.dueAt,
+                    item.deadlines.submissionDeadline, item.deadlines.lateAt, item.deadlines.lockAt)
                 entries += LearningEntry(course.id, key,
-                    LearningItem(subject, item.title, type, dueAt = null, lmsItemUrl = item.url?.takeIf { it.isNotBlank() }),
-                    LearningDeadlineCandidates(item.deadlines.dueDate, item.deadlines.dueAt,
-                        item.deadlines.submissionDeadline, item.deadlines.lateAt, item.deadlines.lockAt))
+                    LearningItem(subject, item.title, type, dueAt = LearningDeadlineResolver.resolve(deadlines),
+                        lmsItemUrl = item.url?.takeIf { it.isNotBlank() }),
+                    deadlines)
             }
         }
         return LearningMapping(entries, courses.count { it.permissionFailed }, rejected, duplicates)
