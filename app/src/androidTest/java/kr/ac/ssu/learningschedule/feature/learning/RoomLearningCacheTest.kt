@@ -36,6 +36,40 @@ class RoomLearningCacheTest {
     }
     @After fun close() = db.close()
 
+    @Test fun interpretedNormalDeadlinesRoundTripWithoutChangingRawBounds() = runBlocking {
+        val raws = listOf(
+            LearningDeadlineCandidates("2026-11-22T00:00:00+09:00", "2026-11-21T15:00:00Z",
+                "2026-11-23T00:00:00Z", "2026-11-23T00:00:00Z", "2026-11-24T00:00:00Z"),
+            LearningDeadlineCandidates(dueAt = "2026-11-21T16:00:00Z"),
+            LearningDeadlineCandidates(dueAt = "2026-11-22T00:00:00"),
+            LearningDeadlineCandidates(dueDate = "2026-11-22"),
+            LearningDeadlineCandidates(submissionDeadline = "2026-11-23T00:00:00Z"))
+        val entries = raws.mapIndexed { index, raw ->
+            val type = if (index == 1) LearningItemType.VIDEO_LECTURE else LearningItemType.ASSIGNMENT
+            LearningEntry(10, if (index == 1) "module-item:1" else "assignment:${index + 1}",
+                LearningItem(Subject("Synthetic"), "Synthetic $index", type,
+                    dueAt = kr.ac.ssu.learningschedule.feature.learning.data.mapper.LearningDeadlineResolver.resolve(raw)), raw)
+        }
+        save(entries)
+        val restored = cache.read(a)!!.entries
+        for (before in entries) {
+            val after = restored.single { it.sourceKey == before.sourceKey }
+            assertEquals(before.item.dueAt, after.item.dueAt)
+            assertEquals(before.deadlines.dueAt, after.deadlines.dueAt)
+            assertEquals(before.deadlines.dueDate, after.deadlines.dueDate)
+            assertEquals(before.deadlines.submissionDeadline, after.deadlines.submissionDeadline)
+            assertEquals(before.deadlines.lateAt, after.deadlines.lateAt)
+            assertEquals(before.deadlines.lockAt, after.deadlines.lockAt)
+            assertEquals(before.item.itemType, after.item.itemType)
+        }
+        assertEquals(java.time.Instant.parse("2026-11-21T15:00:00Z"),
+            restored.single { it.sourceKey == "assignment:1" }.item.dueAt)
+        assertTrue(restored.all { it.item.subject === restored.first().item.subject })
+        val sort = kr.ac.ssu.learningschedule.feature.learning.domain.usecase.FilterAndSortLearningItemsUseCase()
+        val now = java.time.Instant.parse("2026-11-21T15:00:00Z")
+        assertEquals(sort(entries, now).map { it.sourceKey }, sort(restored, now).map { it.sourceKey })
+    }
+
     @Test fun identityNamespacesSubjectsAndDeadlineCandidatesRoundTrip() = runBlocking {
         save(listOf(entry(), entry(key = "module-item:1"), entry(course = 20)))
         val restored = cache.observe(a).first()!!
