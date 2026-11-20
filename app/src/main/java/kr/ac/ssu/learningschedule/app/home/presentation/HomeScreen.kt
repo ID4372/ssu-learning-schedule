@@ -11,14 +11,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.Clock
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeScope
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeSnapshot
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState
 
 @Composable
 internal fun HomeScreen(
     selectedSemester: String,
-    timetable: kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState,
+    timetable: TimetableUiState,
     onTimetable: () -> Unit,
-    onClass: (kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey) -> Unit = {},
-    clock: java.time.Clock = java.time.Clock.systemUTC()
+    onClass: (TimetableClassKey) -> Unit = {},
+    clock: Clock = Clock.systemUTC(),
+    recentNotices: NoticeSnapshot = NoticeSnapshot(NoticeScope()),
+    onRefreshNotices: () -> Unit = {},
+    onAllNotices: () -> Unit = {}
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -29,6 +37,7 @@ internal fun HomeScreen(
         timetable.lastSuccess?.let { Text("시간표 마지막 원본 조회 성공 (UTC): $it") }
         HomeClasses(timetable, onClass, clock)
         OutlinedButton(onClick = onTimetable) { Text("주간 시간표 보기") }
+        RecentNotices(recentNotices, onRefreshNotices, onAllNotices)
     }
 }
 

@@ -16,7 +16,7 @@ import kr.ac.ssu.learningschedule.core.ui.PreparationContent
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.CourseLink
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.ResolveCourseLinkUseCase
-import kr.ac.ssu.learningschedule.feature.timetable.infrastructure.browser.ExternalLinkLauncher
+import kr.ac.ssu.learningschedule.core.platform.browser.ExternalLinkLauncher
 
 /** Debug-only preview calls this with no authenticated state. Release uses the live overload. */
 @Composable
@@ -52,7 +52,7 @@ internal fun ClassDetailScreen(state: TimetableUiState, token: String?,
         val link = resolveLink(entry.observation.session?.subject ?: entry.observation.subject)
         Button(onClick = {
             if (link is CourseLink.Available) {
-                launchFailed = !(launchLink?.invoke(link) ?: ExternalLinkLauncher(context).open(link))
+                launchFailed = !(launchLink?.invoke(link) ?: ExternalLinkLauncher(context).open(link.url))
             }
         }, enabled = link is CourseLink.Available) { Text("LMS 강좌 바로가기") }
         if (link is CourseLink.Unavailable) Text(link.reason)
