@@ -95,7 +95,7 @@ class LearningRepositoryImpl(
         ephemeral: List<LearningEntry> = emptyList()) = LearningState(context, value.query, value.status,
         value.entries + ephemeral, value.failure, value.permissionFailedCourses, value.rejectedItems,
         value.duplicateItems, succeededAt = value.succeededAt, attemptedAt = value.attemptedAt,
-        courseSucceededAt = value.courseSucceededAt)
+        courseSucceededAt = value.courseSucceededAt, isFromCache = true)
 
     private fun isSelected(context: SemesterRequestContext): Boolean {
         val selected = semesters.state.value

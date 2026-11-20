@@ -26,17 +26,19 @@ internal fun HomeScreen(
     clock: Clock = Clock.systemUTC(),
     recentNotices: NoticeSnapshot = NoticeSnapshot(NoticeScope()),
     onRefreshNotices: () -> Unit = {},
-    onAllNotices: () -> Unit = {}
+    onAllNotices: () -> Unit = {},
+    onAllLearning: () -> Unit = {}
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("현재 선택 학기: $selectedSemester")
-        Text("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요. 학습 일정은 미조회 상태입니다.")
+        Text("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요.")
         Text("u-SAINT 조회 범위: ${timetable.scope ?: "연결 필요"}")
         Text(timetable.message)
         timetable.lastSuccess?.let { Text("시간표 마지막 원본 조회 성공 (UTC): $it") }
         HomeClasses(timetable, onClass, clock)
         OutlinedButton(onClick = onTimetable) { Text("주간 시간표 보기") }
+        OutlinedButton(onClick = onAllLearning) { Text("학습 일정 전체 보기") }
         RecentNotices(recentNotices, onRefreshNotices, onAllNotices)
     }
 }

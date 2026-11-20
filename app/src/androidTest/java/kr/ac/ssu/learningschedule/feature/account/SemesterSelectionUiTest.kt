@@ -66,7 +66,7 @@ class SemesterSelectionUiTest {
         compose.onNodeWithText("학기 적용").assertIsNotEnabled()
         compose.runOnIdle { semesters.store.gate?.complete(Unit) }
         compose.onNodeWithText("현재 선택 학기: ${a.displayName}").assertIsDisplayed()
-        compose.onNodeWithText("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요. 학습 일정은 미조회 상태입니다.").assertIsDisplayed()
+        compose.onNodeWithText("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요.").assertIsDisplayed()
         click("설정")
         selectRadio(1)
         compose.runOnIdle { semesters.store.fail = true }

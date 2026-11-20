@@ -31,6 +31,7 @@ class LearningCacheConcurrencyTest {
         var failWrite = false
         var failRead = false
         var writes = 0
+        var startedSaves = 0
         override fun observe(scope: CacheScope) = records.map { it[scope.key] }.distinctUntilChanged()
         override suspend fun read(scope: CacheScope): LearningState? {
             if (failRead) throw java.io.IOException("synthetic")
@@ -38,6 +39,7 @@ class LearningCacheConcurrencyTest {
         }
         override suspend fun save(scope: CacheScope, state: LearningState, completeCourses: Set<Int>,
             courseIds: Set<Int>, attemptedAt: Long, succeededAt: Long) {
+            startedSaves++
             entered.complete(Unit)
             writeGate?.await()
             if (failWrite) throw java.io.IOException("synthetic")
@@ -102,6 +104,7 @@ class LearningCacheConcurrencyTest {
         runCurrent()
         assertEquals(1, recreated.state.value.entries.size)
         assertEquals(saved, recreated.state.value.succeededAt)
+        assertTrue(recreated.state.value.isFromCache)
     }
 
     @Test fun logoutBeforeResponseAndNewAccountCannotWriteOldSession() = runTest {
@@ -216,6 +219,31 @@ class LearningCacheConcurrencyTest {
         assertEquals(1, f.cache.writes)
         f.cache.failRead = false
         val retry = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(LearningRemoteResult()); retry.join(); runCurrent()
+        assertEquals(LearningStatus.EMPTY, f.repository.state.value.status)
+    }
+
+    @Test fun leavingDuringCacheSaveFinishesTransactionAndReentryCanRefresh() = runTest {
+        val f = Fixture(backgroundScope); f.login(); runCurrent()
+        val first = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(result()); first.join(); runCurrent()
+        val previous = f.repository.state.value
+        f.cache.writeGate = CompletableDeferred()
+        val cancelled = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(LearningRemoteResult())
+        while (f.cache.startedSaves < 2) yield()
+        assertEquals(LearningStatus.LOADING, f.repository.state.value.status)
+        cancelled.cancel(); runCurrent()
+        // The existing semester write barrier deliberately completes an admitted transaction.
+        assertFalse(cancelled.isCompleted)
+        f.cache.writeGate!!.complete(Unit)
+        cancelled.join(); runCurrent()
+        assertEquals(LearningStatus.EMPTY, f.repository.state.value.status)
+        assertTrue(f.repository.state.value.entries.isEmpty())
+        assertTrue(requireNotNull(f.repository.state.value.succeededAt) > requireNotNull(previous.succeededAt))
+        f.cache.writeGate = null
+        val retry = launch { f.repository.refresh() }; runCurrent()
+        assertEquals(3, f.calls.size)
         f.calls.last()(LearningRemoteResult()); retry.join(); runCurrent()
         assertEquals(LearningStatus.EMPTY, f.repository.state.value.status)
     }

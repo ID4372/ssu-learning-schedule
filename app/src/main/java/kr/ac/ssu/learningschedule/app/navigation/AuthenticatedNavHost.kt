@@ -37,6 +37,8 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.Timet
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeListScreen
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.appNoticeViewModel
 import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository
+import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel
+import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LiveLearningListScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,7 +47,8 @@ internal fun AuthenticatedNavHost(
     onLogout: () -> Unit,
     timetableViewModel: TimetableViewModel? = null,
     homeClock: java.time.Clock = java.time.Clock.systemUTC(),
-    noticeRepository: NoticeRepository? = null
+    noticeRepository: NoticeRepository? = null,
+    learningViewModel: LearningListViewModel? = null
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
@@ -95,7 +98,8 @@ internal fun AuthenticatedNavHost(
                         HomeScreen(selectedSemester = state.selected.displayName, timetable = timetableState,
                             onTimetable = { controller.open(AppDestination.TIMETABLE) }, onClass = openClass, clock = homeClock,
                             recentNotices = recentState, onRefreshNotices = recentModel::refresh,
-                            onAllNotices = { controller.open(AppDestination.NOTICE) })
+                            onAllNotices = { controller.open(AppDestination.NOTICE) },
+                            onAllLearning = { controller.open(AppDestination.LEARNING) })
                     }
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
@@ -107,18 +111,29 @@ internal fun AuthenticatedNavHost(
                         ClassDetailScreen(timetableState, detailEntry.arguments?.getString("selectionToken"))
                     }
                     composable(AppDestination.NOTICE.route) { LiveNoticeListScreen(appNoticeViewModel(noticeRepository)) }
-                    for (other in listOf(AppDestination.LEARNING)) {
-                        composable(other.route) {
-                            Column(Modifier.padding(24.dp)) {
-                                Text("현재 선택 학기: ${state.selected.displayName}")
-                                Text("${other.title} 데이터 미조회 · 후속 모듈에서 연동합니다.")
-                            }
-                        }
+                    composable(AppDestination.LEARNING.route) {
+                        LiveLearningListScreen(learningViewModel ?: appLearningListViewModel())
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun appLearningListViewModel(): LearningListViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(LearningListViewModel::class.java))
+                return LearningListViewModel(application.learningRepository,
+                    application.semesterRepository, application.authRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
 }
 
 @Composable
