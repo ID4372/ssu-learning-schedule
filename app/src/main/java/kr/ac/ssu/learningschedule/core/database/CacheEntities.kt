@@ -21,7 +21,7 @@ data class SyncMetadataEntity(
 @Entity(tableName = "subjects", indices = [Index("scopeKey")])
 data class SubjectEntity(@PrimaryKey val id: String, val scopeKey: String, val name: String)
 
-/** Ownership/reference contract for M2. No LearningItem or synthetic learning source exists here. */
+/** Independent source ownership pins a subject across timetable/learning refreshes. */
 @Entity(tableName = "subject_references", primaryKeys = ["subjectId", "source", "referenceKey"],
     foreignKeys = [ForeignKey(entity = SubjectEntity::class, parentColumns = ["id"],
         childColumns = ["subjectId"], onDelete = ForeignKey.RESTRICT)])

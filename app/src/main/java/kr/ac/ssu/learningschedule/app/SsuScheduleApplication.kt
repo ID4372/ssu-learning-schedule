@@ -3,6 +3,7 @@ package kr.ac.ssu.learningschedule.app
 import android.app.Application
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
+import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_1_2
 import kr.ac.ssu.learningschedule.core.integration.notice.PublicNoticeClient
 import kr.ac.ssu.learningschedule.feature.notice.data.cache.RoomNoticeCache
@@ -36,7 +37,7 @@ class SsuScheduleApplication : Application() {
     }
     private val database by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db")
-            .addMigrations(MIGRATION_1_2).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
     val noticeRepository: NoticeRepository by lazy {
         NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))
@@ -55,7 +56,7 @@ class SsuScheduleApplication : Application() {
             authRepository, semesterRepository,
             kr.ac.ssu.learningschedule.feature.learning.data.remote.LmsLearningRemoteDataSource(
                 lmsGateway, ::isNetworkAvailable),
-            applicationScope
+            applicationScope, cache = kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache(database)
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.
