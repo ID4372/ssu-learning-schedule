@@ -54,12 +54,19 @@ internal fun AppNavHost(
     semesterViewModel: SemesterSelectionViewModel? = null,
     timetableViewModel: kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel? = null,
     noticeRepository: kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository? = null,
-    learningViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel? = null
+    learningViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel? = null,
+    learningDetailViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.detail.LearningDetailViewModel? = null
 ) {
     val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
+    // Keep only minimal navigation intent outside the authenticated graph for reauthentication.
+    val learningModel = learningViewModel ?: appLearningListViewModel()
+    val learningDetailModel = learningDetailViewModel ?: appLearningDetailViewModel(learningModel)
     if (uiState.isAuthenticated) {
-        AuthenticatedNavHost(semesterViewModel ?: appSemesterViewModel(), loginViewModel::logout, timetableViewModel,
-            noticeRepository = noticeRepository, learningViewModel = learningViewModel)
+        AuthenticatedNavHost(semesterViewModel ?: appSemesterViewModel(), {
+            learningDetailModel.clear()
+            loginViewModel.logout()
+        }, timetableViewModel, noticeRepository = noticeRepository, learningViewModel = learningModel,
+            learningDetailViewModel = learningDetailModel)
     } else {
         PreviewNavHost(navController, isPreviewEnabled, uiState, loginViewModel)
     }

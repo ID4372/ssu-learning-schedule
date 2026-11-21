@@ -14,11 +14,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -39,6 +43,7 @@ import kr.ac.ssu.learningschedule.feature.notice.presentation.list.appNoticeView
 import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LiveLearningListScreen
+import kr.ac.ssu.learningschedule.feature.learning.presentation.detail.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +53,8 @@ internal fun AuthenticatedNavHost(
     timetableViewModel: TimetableViewModel? = null,
     homeClock: java.time.Clock = java.time.Clock.systemUTC(),
     noticeRepository: NoticeRepository? = null,
-    learningViewModel: LearningListViewModel? = null
+    learningViewModel: LearningListViewModel? = null,
+    learningDetailViewModel: LearningDetailViewModel? = null
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
@@ -68,27 +74,62 @@ internal fun AuthenticatedNavHost(
         } else {
             val timetableModel = timetableViewModel ?: appTimetableViewModel()
             val timetableState by timetableModel.uiState.collectAsStateWithLifecycle()
+            val learningModel = learningViewModel ?: appLearningListViewModel()
+            val detailModel = learningDetailViewModel ?: appLearningDetailViewModel(learningModel)
+            val learningState by learningModel.uiState.collectAsStateWithLifecycle()
+            val detailState by detailModel.uiState.collectAsStateWithLifecycle()
             val controller = rememberNavController()
+            var selectionFailed by remember { mutableStateOf(false) }
+            val openLearning: (kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry, LearningOrigin) -> Unit = { row, origin ->
+                if (controller.currentDestination?.route?.startsWith("learning-detail/") != true) {
+                    val token = detailModel.select(row, origin)
+                    selectionFailed = token == null
+                    if (token != null) {
+                        controller.navigate("learning-detail/$token") { launchSingleTop = true }
+                    }
+                }
+            }
             val openClass: (kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey) -> Unit = { key ->
                 timetableModel.selectClass(key)?.let { token -> controller.navigate("class-detail/$token") }
             }
             val entry by controller.currentBackStackEntryAsState()
             val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route?.substringBefore("/") }
                 ?: AppDestination.HOME
+            var previousRoute by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(entry) {
+                if (previousRoute?.startsWith("learning-detail/") == true && destination in AppDestination.primaryDestinations) detailModel.clear()
+                previousRoute = entry?.destination?.route
+            }
+            LaunchedEffect(learningState) {
+                detailModel.restore()?.let { token ->
+                    val origin = detailModel.currentState(token).selection?.origin
+                    controller.navigate(AppDestination.HOME.route) { popUpTo(AppDestination.HOME.route) { inclusive = true } }
+                    if (origin == LearningOrigin.LEARNING) controller.open(AppDestination.LEARNING)
+                    controller.navigate("learning-detail/$token")
+                }
+            }
             Scaffold(
                 topBar = {
-                    TopAppBar(title = { Text(destination.title) }, navigationIcon = {
-                        if (destination == AppDestination.SETTINGS || destination == AppDestination.CLASS_DETAIL) {
-                            TextButton(onClick = { controller.popBackStack() }) { Text("뒤로") }
-                        }
-                    }, actions = {
-                        if (destination != AppDestination.SETTINGS) {
-                            TextButton(onClick = { controller.open(AppDestination.SETTINGS) }) { Text("설정") }
-                        }
-                    })
+                    Column {
+                        TopAppBar(title = { Text(destination.title) }, navigationIcon = {
+                            if (destination == AppDestination.SETTINGS || destination == AppDestination.CLASS_DETAIL || destination == AppDestination.LEARNING_DETAIL) {
+                                TextButton(onClick = {
+                                    if (!controller.popBackStack()) controller.open(AppDestination.HOME)
+                                }) { Text("뒤로") }
+                            }
+                        }, actions = {
+                            if (destination != AppDestination.SETTINGS) {
+                                TextButton(onClick = { controller.open(AppDestination.SETTINGS) }) { Text("설정") }
+                            }
+                        })
+                        if (selectionFailed) Text("항목이 변경되었거나 식별할 수 없습니다. 다시 조회한 뒤 선택해 주세요.")
+                    }
                 },
                 bottomBar = {
-                    if (destination != AppDestination.SETTINGS) PrimaryNavigation(destination, AppDestination.TIMETABLE, controller)
+                    if (destination != AppDestination.SETTINGS) PrimaryNavigation(destination,
+                        if (destination == AppDestination.LEARNING_DETAIL) {
+                            if (detailState.selection?.origin == LearningOrigin.HOME) AppDestination.HOME else AppDestination.LEARNING
+                        } else AppDestination.TIMETABLE, controller)
                 }
             ) { padding ->
                 NavHost(controller, startDestination = AppDestination.HOME.route, modifier = Modifier.padding(padding)) {
@@ -99,7 +140,12 @@ internal fun AuthenticatedNavHost(
                             onTimetable = { controller.open(AppDestination.TIMETABLE) }, onClass = openClass, clock = homeClock,
                             recentNotices = recentState, onRefreshNotices = recentModel::refresh,
                             onAllNotices = { controller.open(AppDestination.NOTICE) },
-                            onAllLearning = { controller.open(AppDestination.LEARNING) })
+                            onAllLearning = { controller.open(AppDestination.LEARNING) },
+                            learning = learningState.let { learningModel.currentState() },
+                            onLearningItem = { openLearning(it, LearningOrigin.HOME) },
+                            onRestoreLearning = if (detailModel.pendingQuery()?.let { it != learningState.snapshot.query } == true) {
+                                { detailModel.refreshPending() }
+                            } else null)
                     }
                     composable(AppDestination.SETTINGS.route) {
                         SettingsScreen(uiState, model::refresh, model::select, onLogout)
@@ -112,7 +158,18 @@ internal fun AuthenticatedNavHost(
                     }
                     composable(AppDestination.NOTICE.route) { LiveNoticeListScreen(appNoticeViewModel(noticeRepository)) }
                     composable(AppDestination.LEARNING.route) {
-                        LiveLearningListScreen(learningViewModel ?: appLearningListViewModel())
+                        LiveLearningListScreen(learningModel, onItem = { openLearning(it, LearningOrigin.LEARNING) })
+                    }
+                    composable("learning-detail/{selectionToken}") { detailEntry ->
+                        LearningDetailScreen(detailModel, detailEntry.arguments?.getString("selectionToken"), onList = {
+                            detailModel.clear()
+                            if (!controller.popBackStack(AppDestination.LEARNING.route, false)) {
+                                controller.navigate(AppDestination.LEARNING.route) {
+                                    popUpTo(AppDestination.HOME.route)
+                                    launchSingleTop = true
+                                }
+                            }
+                        })
                     }
                 }
             }
@@ -121,7 +178,7 @@ internal fun AuthenticatedNavHost(
 }
 
 @Composable
-private fun appLearningListViewModel(): LearningListViewModel {
+internal fun appLearningListViewModel(): LearningListViewModel {
     val application = LocalContext.current.applicationContext as SsuScheduleApplication
     val factory = remember(application) {
         object : ViewModelProvider.Factory {
@@ -135,6 +192,12 @@ private fun appLearningListViewModel(): LearningListViewModel {
     }
     return viewModel(factory = factory)
 }
+
+@Composable
+internal fun appLearningDetailViewModel(list: LearningListViewModel): LearningDetailViewModel =
+    viewModel(key = "learning-detail", initializer = {
+        LearningDetailViewModel(list, createSavedStateHandle())
+    })
 
 @Composable
 internal fun appRecentNoticesViewModel(repository: NoticeRepository? = null): RecentNoticesViewModel {
