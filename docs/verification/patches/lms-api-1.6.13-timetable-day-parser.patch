@@ -1,0 +1,260 @@
+# Upstream Patch Candidate for io.github.chlwhdtn03:lms:1.6.13
+# Upstream Repository: https://github.com/chlwhdtn03/LMS-API (tag 1.6.13, commit 3e8b98685322ba03fc5c32693e8745cef8af6ff9)
+# Upstream License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt)
+# Scope: Fixes D1 (MONDAY fallback), D2 (empty-string fromKoreanName), D3 (indexOf(headerTag) & table/header slicing), D4 (explicit TimetableParseException with reason/columnIndex/rawHeader).
+diff --git a/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt b/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
+index 5a82a2b..dc85f24 100644
+--- a/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
++++ b/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
+@@ -15,15 +15,30 @@ enum class DayOfWeek(val koreanName: String) {
+     companion object {
+         fun fromKoreanName(name: String): DayOfWeek? {
+             val cleanName = name.trim()
++            if (cleanName.isEmpty()) return null
+             return entries.firstOrNull {
+                 it.koreanName == cleanName ||
+-                it.koreanName.startsWith(cleanName) ||
+-                cleanName.startsWith(it.koreanName)
++                    it.koreanName.substring(0, 1) == cleanName ||
++                    cleanName.startsWith(it.koreanName)
+             }
+         }
+     }
+ }
+
++enum class TimetableDayParseFailureReason {
++    MISSING_HEADER,
++    UNSUPPORTED_HEADER,
++    DUPLICATE_HEADER,
++    HEADER_COLUMN_MISMATCH,
++}
++
++class TimetableParseException(
++    val reason: TimetableDayParseFailureReason,
++    val columnIndex: Int,
++    val rawHeader: String?,
++    message: String,
++) : IllegalStateException(message)
++
+ @Serializable
+ data class TimetableCell(
+     val dayOfWeek: DayOfWeek, // 요일
+diff --git a/library/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt b/library/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
+index b826d00..02c8a9a 100644
+--- a/library/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
++++ b/library/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
+@@ -4,6 +4,8 @@ import io.github.chlwhdtn03.data.Lms.DayOfWeek
+ import io.github.chlwhdtn03.data.Lms.Semester
+ import io.github.chlwhdtn03.data.Lms.Timetable
+ import io.github.chlwhdtn03.data.Lms.TimetableCell
++import io.github.chlwhdtn03.data.Lms.TimetableDayParseFailureReason
++import io.github.chlwhdtn03.data.Lms.TimetableParseException
+ import io.github.chlwhdtn03.decodeHtmlEntities
+ import io.github.chlwhdtn03.stripHtmlTags
+
+@@ -97,41 +99,8 @@ internal class TimetableService(
+                 .find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
+         }
+
+-        val targetHeaderIndex = html.indexOf("title=\"월요일\"", ignoreCase = true).let {
+-            if (it == -1) html.indexOf("title=\"월\"", ignoreCase = true) else it
+-        }
+-        var tableContent = html
+-        if (targetHeaderIndex != -1) {
+-            val controlIndex = html.lastIndexOf("ct=\"ST\"", targetHeaderIndex, ignoreCase = true)
+-            val searchStart = if (controlIndex != -1) controlIndex else targetHeaderIndex
+-            val tableStart = html.lastIndexOf("<table", searchStart, ignoreCase = true)
+-            if (tableStart != -1) {
+-                tableContent = html.substring(tableStart, findTableEnd(html, tableStart))
+-            }
+-        }
+-
+-        val headerPattern = Regex(
+-            """<th\b[^>]*role="columnheader"[^>]*>""",
+-            RegexOption.IGNORE_CASE,
+-        )
+-        val titlePattern = Regex("""title="([^"]+)"""", RegexOption.IGNORE_CASE)
+-        val dataPattern = Regex("""7:'([^']+)'""")
+-        val textPattern = Regex(
+-            """<span[^>]*ct="CP"[^>]*>([^<]+)</span>""",
+-            RegexOption.IGNORE_CASE,
+-        )
+-        val headers = headerPattern.findAll(tableContent).map { match ->
+-            val headerTag = match.value
+-            titlePattern.find(headerTag)?.groupValues?.get(1)?.let { return@map it }
+-
+-            val start = tableContent.indexOf(headerTag)
+-            val nextHeader = tableContent.indexOf("<th", start + 1, ignoreCase = true)
+-            val end = if (nextHeader != -1) nextHeader else tableContent.length
+-            val fullContent = tableContent.substring(start, end)
+-            dataPattern.find(fullContent)?.groupValues?.get(1)
+-                ?: textPattern.find(fullContent)?.groupValues?.get(1)
+-                ?: ""
+-        }.toList()
++        val tableContent = extractTimetableHtml(html)
++        val headersByColumn = extractHeadersByColumn(tableContent)
+
+         val bodyStart = tableContent.indexOf("<tbody", ignoreCase = true)
+         val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent
+@@ -171,9 +140,10 @@ internal class TimetableService(
+                 val subject = lines.getOrNull(0).orEmpty()
+                 if (subject.isBlank()) continue
+
++                val resolvedDay = resolveDayOfWeek(headersByColumn, columnIndex)
++
+                 cells += TimetableCell(
+-                    dayOfWeek = DayOfWeek.fromKoreanName(dayName(headers, columnIndex))
+-                        ?: DayOfWeek.MONDAY,
++                    dayOfWeek = resolvedDay,
+                     period = periodName,
+                     periodTime = periodTime,
+                     subject = subject,
+@@ -186,6 +156,117 @@ internal class TimetableService(
+         return Timetable(year = year, semester = semester, items = cells)
+     }
+
++    private fun extractTimetableHtml(html: String): String {
++        val targetHeaderIndex = html.indexOf("title=\"월요일\"", ignoreCase = true).let {
++            if (it == -1) html.indexOf("title=\"월\"", ignoreCase = true) else it
++        }
++        if (targetHeaderIndex != -1) {
++            val controlIndex = html.lastIndexOf("ct=\"ST\"", targetHeaderIndex, ignoreCase = true)
++            val searchStart = if (controlIndex != -1) controlIndex else targetHeaderIndex
++            val tableStart = html.lastIndexOf("<table", searchStart, ignoreCase = true)
++            if (tableStart != -1) {
++                return html.substring(tableStart, findTableEnd(html, tableStart))
++            }
++        }
++        val smartTableMatch = Regex(
++            """<table\b[^>]*\bct="ST"[^>]*>""",
++            RegexOption.IGNORE_CASE,
++        ).find(html)
++        if (smartTableMatch != null) {
++            val tableStart = smartTableMatch.range.first
++            return html.substring(tableStart, findTableEnd(html, tableStart))
++        }
++        return html
++    }
++
++    private fun extractHeadersByColumn(tableContent: String): Map<Int, String> {
++        val theadMatch = Regex("""<thead\b[^>]*>([\s\S]*?)</thead>""", RegexOption.IGNORE_CASE)
++            .find(tableContent)
++        val headerScope = theadMatch?.groupValues?.get(1)
++            ?: Regex("""<tr\b[^>]*>(?:(?!</tr)[\s\S])*?<th\b[\s\S]*?</tr>""", RegexOption.IGNORE_CASE)
++                .find(tableContent)?.value
++            ?: return emptyMap()
++
++        val headerPattern = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE)
++        val ccPattern = Regex("""\bcc="(\d+)"""", RegexOption.IGNORE_CASE)
++        val titlePattern = Regex("""\btitle="([^"]+)"""", RegexOption.IGNORE_CASE)
++        val dataPattern = Regex("""7:'([^']+)'""")
++        val textPattern = Regex(
++            """<span[^>]*ct="CP"[^>]*>([^<]+)</span>""",
++            RegexOption.IGNORE_CASE,
++        )
++
++        val result = linkedMapOf<Int, String>()
++        headerPattern.findAll(headerScope).forEachIndexed { index, match ->
++            val headerTag = match.value
++            val colIndex = ccPattern.find(headerTag)?.groupValues?.get(1)?.toIntOrNull() ?: index
++
++            val titleValue = titlePattern.find(headerTag)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
++            val headerText = if (!titleValue.isNullOrEmpty()) {
++                titleValue
++            } else {
++                val start = match.range.first
++                val closeTag = headerScope.indexOf("</th>", start, ignoreCase = true)
++                val nextHeader = headerScope.indexOf("<th", match.range.last + 1, ignoreCase = true)
++                val end = listOf(closeTag, nextHeader).filter { it != -1 }.minOrNull() ?: headerScope.length
++                val fullContent = headerScope.substring(start, end)
++                dataPattern.find(fullContent)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
++                    ?: textPattern.find(fullContent)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
++                    ?: fullContent.substringAfter(">", "").stripHtmlTags()
++            }
++            result[colIndex] = headerText
++        }
++        return result
++    }
++
++    private fun resolveDayOfWeek(headersByColumn: Map<Int, String>, columnIndex: Int): DayOfWeek {
++        // Detect leading hidden/selection column shift (e.g., col 0="선택", col 1="시간").
++        val col0Header = headersByColumn[0]?.trim().orEmpty()
++        val timeHeaderCol = headersByColumn.entries.firstOrNull { (col, text) ->
++            col > 0 && text.trim() in TIME_HEADER_LABELS
++        }?.key
++        if (timeHeaderCol != null && col0Header !in TIME_HEADER_LABELS) {
++            throw TimetableParseException(
++                reason = TimetableDayParseFailureReason.HEADER_COLUMN_MISMATCH,
++                columnIndex = columnIndex,
++                rawHeader = headersByColumn[columnIndex],
++                message = "시간표 열 헤더가 밀려 있습니다(시간 열=$timeHeaderCol, 0번 열='$col0Header').",
++            )
++        }
++
++        val rawHeader = headersByColumn[columnIndex]?.trim()
++        if (rawHeader.isNullOrEmpty()) {
++            throw TimetableParseException(
++                reason = TimetableDayParseFailureReason.MISSING_HEADER,
++                columnIndex = columnIndex,
++                rawHeader = rawHeader,
++                message = "시간표 요일 헤더가 누락되었습니다(열=$columnIndex).",
++            )
++        }
++
++        val resolved = DayOfWeek.fromKoreanName(rawHeader)
++            ?: throw TimetableParseException(
++                reason = TimetableDayParseFailureReason.UNSUPPORTED_HEADER,
++                columnIndex = columnIndex,
++                rawHeader = rawHeader,
++                message = "지원하지 않는 시간표 요일 헤더입니다(열=$columnIndex, 헤더='$rawHeader').",
++            )
++
++        val duplicateColumns = headersByColumn.entries
++            .filter { (col, text) -> col > 0 && DayOfWeek.fromKoreanName(text) == resolved }
++            .map { it.key }
++        if (duplicateColumns.size > 1) {
++            throw TimetableParseException(
++                reason = TimetableDayParseFailureReason.DUPLICATE_HEADER,
++                columnIndex = columnIndex,
++                rawHeader = rawHeader,
++                message = "중복된 시간표 요일 헤더가 감지되었습니다(요일=$resolved, 열=$duplicateColumns).",
++            )
++        }
++
++        return resolved
++    }
++
+     private fun findTableEnd(html: String, tableStart: Int): Int {
+         var openCount = 0
+         for (match in Regex("""</?table\b""", RegexOption.IGNORE_CASE).findAll(html, tableStart)) {
+@@ -201,23 +282,6 @@ internal class TimetableService(
+         return html.length
+     }
+
+-    private fun dayName(headers: List<String>, columnIndex: Int): String {
+-        if (columnIndex in headers.indices && headers[columnIndex].isNotBlank()) {
+-            return headers[columnIndex]
+-        }
+-        val defaults = listOf(
+-            "시간",
+-            "월요일",
+-            "화요일",
+-            "수요일",
+-            "목요일",
+-            "금요일",
+-            "토요일",
+-            "일요일",
+-        )
+-        return defaults.getOrNull(columnIndex) ?: "알 수 없음"
+-    }
+-
+     private companion object {
+         const val APP_NAME = "ZCMW2102"
+         const val ECC_BASE_URL = "https://ecc.ssu.ac.kr:8443"
+@@ -227,5 +291,6 @@ internal class TimetableService(
+         const val DEFAULT_SEMESTER_CONTROL_ID =
+             "ZCMW_PERIOD_RE.ID_0DC742680F42DA9747594D1AE51A0C69:VIW_MAIN.PERID"
+         const val DEFAULT_SEARCH_BUTTON_ID = "ZCMW2102.ID_0001:VIW_MAIN.BTN_SEARCH"
++        val TIME_HEADER_LABELS = setOf("시간", "교시", "Time")
+     }
+ }
