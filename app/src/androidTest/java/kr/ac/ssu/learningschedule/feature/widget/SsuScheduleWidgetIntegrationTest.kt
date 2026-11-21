@@ -190,25 +190,26 @@ class SsuScheduleWidgetIntegrationTest {
             timetableSource = TimetableCacheReadOnlyAdapter(timetableCache),
             learningSource = LearningCacheReadOnlyAdapter(learningCache)
         )
-        val widget = SsuScheduleWidget(readerProvider = { reader })
+        val evalNow = Instant.parse("2026-11-25T04:45:00Z") // KST 수요일 13:45 (자료구조 진행 중, 과제 마감 당일 23:59)
+        val widget = SsuScheduleWidget(
+            readerProvider = { reader },
+            nowProvider = { evalNow }
+        )
 
         // 1. Room 캐시가 존재하더라도 미인증 상태에서는 반드시 로그인 필요를 반환해야 한다.
         assertEquals(WidgetUiState.LoginRequired, widget.loadWidgetUiState(context))
 
-        // 2. 인증된 동일 계정·동일 학기 범위에서는 유효한 캐시 접근 가능 상태를 반환한다.
+        // 2. 인증된 동일 계정·동일 학기 범위에서는 실제 수업·학습 요약을 반환한다.
         val sessionA = AuthSession("20240001", 1L)
         val term20262 = SemesterOption(20262, "2026-2", semester = Semester(2026, "2학기"))
         authRepo.mutableState.value = AuthState(AuthStatus.AUTHENTICATED, 1L, sessionA)
         semesterRepo.mutableState.value = SemesterSelectionState(session = sessionA, selected = term20262)
 
-        val available = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
-        assertTrue(available.hasTimetableCache)
-        assertTrue(available.hasLearningCache)
-        assertEquals(1, available.timetableSessionCount)
-        assertEquals(1, available.learningItemCount)
-        assertEquals("마지막 갱신 11/21 10:30", available.footerText)
-        assertFalse(available.guidanceText.contains("자료구조"))
-        assertFalse(available.guidanceText.contains("그래프 탐색 과제"))
+        val summary = widget.loadWidgetUiState(context) as WidgetUiState.Summary
+        assertEquals("자료구조-01", summary.classSection?.currentClasses?.single()?.subjectName)
+        assertEquals("13:30~14:45", summary.classSection?.currentClasses?.single()?.timeRangeText)
+        assertEquals("그래프 탐색 과제", summary.learningSection?.items?.single()?.title)
+        assertEquals("마지막 갱신 11/21 10:30", summary.footerText)
 
         // 3. 다른 학기를 선택하면 기존 학기 Room 캐시를 노출하지 않는다.
         val term20261 = SemesterOption(20261, "2026-1", semester = Semester(2026, "1학기"))
@@ -280,21 +281,27 @@ class SsuScheduleWidgetIntegrationTest {
                 settings = WidgetDisplaySettings(showClasses = true, showLearning = false)
             )
         )
+        val evalNow = Instant.parse("2026-11-26T02:00:00Z") // KST 목요일 11:00
         val widget = SsuScheduleWidget(
             readerProvider = { reader },
-            settingsProvider = { settingsRepo }
+            settingsProvider = { settingsRepo },
+            nowProvider = { evalNow }
         )
 
-        val classesOnly = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        val classesOnly = widget.loadWidgetUiState(context) as WidgetUiState.Summary
         assertEquals(WidgetDisplaySettings(showClasses = true, showLearning = false), classesOnly.displaySettings)
         assertEquals("표시 항목: 수업", classesOnly.displaySettingsSummaryText)
+        assertNotNull(classesOnly.classSection)
+        assertEquals("운영체제-01", classesOnly.classSection?.currentClasses?.single()?.subjectName)
+        assertEquals(null, classesOnly.learningSection)
 
-        // 설정 변경 후 위젯 재평가 시 변경된 설정이 위젯 상태에 전달된다.
+        // 설정 변경 후 위젯 재평가 시 변경된 설정이 위젯 상태에 전달된다(학습만 활성화 + 학습 캐시 미조회).
         settingsRepo.snapshot.value = WidgetDisplaySettingsSnapshot(
             settings = WidgetDisplaySettings(showClasses = false, showLearning = true)
         )
         GlanceWidgetRefreshRequester(context, widget).requestRefresh()
-        val learningOnly = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        val learningOnly = widget.loadWidgetUiState(context) as WidgetUiState.NoData
+        assertFalse(learningOnly.isSyncedEmpty)
         assertEquals(WidgetDisplaySettings(showClasses = false, showLearning = true), learningOnly.displaySettings)
         assertEquals("표시 항목: 학습", learningOnly.displaySettingsSummaryText)
 
@@ -303,7 +310,7 @@ class SsuScheduleWidgetIntegrationTest {
             settings = WidgetDisplaySettings.DEFAULT,
             readError = WidgetSettingsReadError.READ_FAILED
         )
-        val withReadError = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        val withReadError = widget.loadWidgetUiState(context) as WidgetUiState.Summary
         assertEquals(WidgetDisplaySettings.DEFAULT, withReadError.displaySettings)
         assertEquals(WidgetSettingsReadError.READ_FAILED, withReadError.settingsReadError)
         assertEquals("표시 항목: 수업 · 학습 (기본값)", withReadError.displaySettingsSummaryText)
