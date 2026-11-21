@@ -36,7 +36,8 @@ data class LearningListUiState(
     val entries: List<LearningEntry> = emptyList(),
     val now: Instant = Instant.EPOCH,
     val canQuery: Boolean = false,
-    val expired: Boolean = false
+    val expired: Boolean = false,
+    val pendingQuery: LearningQuery? = null
 )
 
 /** Revalidate on rendering as well as repository admission: old scope emissions never become rows. */
@@ -45,7 +46,8 @@ internal fun learningListState(
     selection: SemesterSelectionState,
     authentication: AuthState,
     filters: LearningFilters,
-    now: Instant
+    now: Instant,
+    pendingQuery: LearningQuery? = null
 ): LearningListUiState {
     val session = authentication.session
     val canQuery = session != null && session == selection.session &&
@@ -69,10 +71,27 @@ internal fun learningListState(
         val key = entry.sourceKey
         key == null || seen.add(entry.courseId to key)
     }
+    val expired = authentication.failure == AuthFailure.EXPIRED || result.failure == LearningFailure.EXPIRED
     return LearningListUiState(selection, visible, courses, courseId, type,
         FilterAndSortLearningItemsUseCase()(unique, now, courseId, type), now, canQuery,
-        authentication.failure == AuthFailure.EXPIRED || result.failure == LearningFailure.EXPIRED)
+        expired, pendingQuery.takeIf { canQuery && !expired })
 }
+
+private data class QueryScope(
+    val session: AuthSession,
+    val termId: Int,
+    val generation: Long
+)
+
+private data class ActiveRequest(
+    val scope: QueryScope,
+    val query: LearningQuery
+)
+
+private data class PendingRequest(
+    val scope: QueryScope,
+    val query: LearningQuery
+)
 
 class LearningListViewModel(
     private val repository: LearningRepository,
@@ -81,9 +100,19 @@ class LearningListViewModel(
 ) : ViewModel() {
     private val filters = MutableStateFlow(LearningFilters())
     private val time = MutableStateFlow(Instant.now())
+    private val pending = MutableStateFlow<PendingRequest?>(null)
     private var refreshJob: Job? = null
-    val uiState = combine(repository.state, semesters.state, auth.state, filters, time,
-        ::learningListState).stateIn(viewModelScope, SharingStarted.Eagerly, LearningListUiState())
+    private var activeRequest: ActiveRequest? = null
+    val uiState = combine(
+        combine(repository.state, semesters.state, auth.state, ::Triple),
+        filters,
+        time,
+        pending
+    ) { (result, selection, authentication), currentFilters, now, queued ->
+        val scope = currentScope(selection, authentication, result)
+        val visiblePending = queued?.takeIf { scope != null && it.scope == scope }?.query
+        learningListState(result, selection, authentication, currentFilters, now, visiblePending)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, LearningListUiState())
 
     init {
         viewModelScope.launch {
@@ -98,13 +127,12 @@ class LearningListViewModel(
         }
         viewModelScope.launch {
             combine(semesters.state, auth.state) { selection, authentication ->
-                if (selection.session != null && selection.session == authentication.session &&
-                    selection.selected?.isSelectable == true && !selection.isSaving) {
-                    Triple(selection.session, selection.selected.lmsTermId, selection.selectionGeneration)
-                } else null
+                currentScope(selection, authentication, LearningState())
             }.distinctUntilChanged().collect { selected ->
+                pending.value = null
                 refreshJob?.cancel()
                 refreshJob = null
+                activeRequest = null
                 if (selected != null) refresh(LearningQuery.TODO)
             }
         }
@@ -124,14 +152,86 @@ class LearningListViewModel(
         current.selection.session, current.selection.selected?.lmsTermId,
         current.selection.selectionGeneration, current.courseId, current.type)
 
+    private fun currentScope(
+        selection: SemesterSelectionState = semesters.state.value,
+        authentication: AuthState = auth.state.value,
+        result: LearningState = repository.state.value
+    ): QueryScope? {
+        val session = authentication.session ?: return null
+        if (authentication.failure == AuthFailure.EXPIRED) return null
+        if (result.failure == LearningFailure.EXPIRED &&
+            (result.context == null || result.context.session == session)) return null
+        if (session != selection.session) return null
+        val selected = selection.selected ?: return null
+        val termId = selected.lmsTermId ?: return null
+        if (!selected.isSelectable || selection.isSaving) return null
+        return QueryScope(session, termId, selection.selectionGeneration)
+    }
+
     /** Synchronous guard also covers the frame before combine has consumed a semester change. */
-    fun currentState(): LearningListUiState = learningListState(repository.state.value,
-        semesters.state.value, auth.state.value, filters.value, time.value)
+    fun currentState(): LearningListUiState {
+        val result = repository.state.value
+        val selection = semesters.state.value
+        val authentication = auth.state.value
+        val scope = currentScope(selection, authentication, result)
+        val visiblePending = pending.value?.takeIf { scope != null && it.scope == scope }?.query
+        return learningListState(result, selection, authentication, filters.value, time.value, visiblePending)
+    }
 
     fun updateTime(now: Instant) { time.value = now }
 
+    /**
+     * Preserve a distinct valid query while another request for the same scope is in flight,
+     * running only the latest intent sequentially after the current call finishes so the shared
+     * LMS session boundary is never bypassed or called concurrently.
+     */
     fun refresh(query: LearningQuery = repository.state.value.query) {
-        if (!currentState().canQuery || refreshJob?.isActive == true) return
-        refreshJob = viewModelScope.launch { repository.refresh(query) }
+        val scope = currentScope() ?: return
+        val active = activeRequest
+        if (refreshJob?.isActive == true) {
+            if (active != null && active.scope == scope) {
+                pending.value = if (query == active.query) null else PendingRequest(scope, query)
+                return
+            }
+            pending.value = null
+            refreshJob?.cancel()
+            refreshJob = null
+            activeRequest = null
+        }
+        pending.value = null
+        startRefresh(scope, query)
+    }
+
+    private fun startRefresh(initialScope: QueryScope, initialQuery: LearningQuery) {
+        activeRequest = ActiveRequest(initialScope, initialQuery)
+        refreshJob = viewModelScope.launch {
+            val myJob = coroutineContext[Job]
+            var nextScope = initialScope
+            var nextQuery = initialQuery
+            try {
+                while (true) {
+                    activeRequest = ActiveRequest(nextScope, nextQuery)
+                    repository.refresh(nextQuery)
+                    if (refreshJob !== myJob) break
+                    val queued = pending.value
+                    pending.value = null
+                    val liveScope = currentScope()
+                    if (queued == null || liveScope == null || queued.scope != liveScope ||
+                        queued.scope != nextScope) {
+                        break
+                    }
+                    nextScope = liveScope
+                    nextQuery = queued.query
+                }
+            } finally {
+                if (refreshJob === myJob) {
+                    activeRequest = null
+                    refreshJob = null
+                    if (pending.value?.scope == nextScope) {
+                        pending.value = null
+                    }
+                }
+            }
+        }
     }
 }

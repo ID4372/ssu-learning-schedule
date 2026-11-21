@@ -47,7 +47,13 @@ internal fun learningDetailState(current: LearningListUiState, selected: Learnin
     }
     val snapshot = current.snapshot
     if (snapshot.context == null || snapshot.query != selected.query) {
-        return LearningDetailUiState(selected, message = "선택한 조회 범위의 학습 항목을 다시 조회해 주세요.", canRefresh = true)
+        val pendingSame = current.pendingQuery == selected.query
+        return LearningDetailUiState(
+            selected,
+            message = if (pendingSame) "${learningQueryLabel(selected.query)} 조회 대기 중입니다. 현재 조회가 끝나면 자동으로 실행됩니다."
+                else "선택한 조회 범위의 학습 항목을 다시 조회해 주세요.",
+            canRefresh = !pendingSame
+        )
     }
     val entry = snapshot.entries.singleOrNull { it.courseId == selected.courseId && it.sourceKey == selected.sourceKey }
         ?.takeIf(::validLearningIdentity)

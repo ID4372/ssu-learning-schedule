@@ -53,7 +53,7 @@ internal fun LearningListContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("현재 선택 학기: ${state.selection.selected?.displayName ?: "학기 미선택"}")
                 Text(learningStatusMessage(state), Modifier.testTag("learning_status"))
-                if (snapshot.status == LearningStatus.LOADING) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (snapshot.status == LearningStatus.LOADING || state.pendingQuery != null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("마지막 전체 조회 성공: ${snapshot.succeededAt?.let { formatLearningDeadlineKst(Instant.ofEpochMilli(it)) } ?: "기록 없음"}")
                 Text("조회 이후 변경·누락이 있을 수 있습니다. 정확한 일정은 LMS에서 확인해 주세요.",
                     style = MaterialTheme.typography.bodySmall)
@@ -122,12 +122,19 @@ internal fun LearningListContent(
     }
 }
 
+internal fun learningQueryLabel(query: LearningQuery): String =
+    if (query == LearningQuery.TODO) "할 일" else "추가 강좌 비교"
+
 internal fun learningStatusMessage(state: LearningListUiState): String {
     val snapshot = state.snapshot
+    val pending = state.pendingQuery
     return when {
         state.expired -> "인증이 만료되었습니다. 다시 로그인해 주세요."
         state.selection.selected == null -> "학기를 선택해 주세요."
         !state.canQuery -> "학기 선택을 적용 중이거나 로그인 확인이 필요합니다."
+        snapshot.status == LearningStatus.LOADING && pending != null ->
+            "학습 항목 조회 중 · 완료 후 ${learningQueryLabel(pending)} 조회 대기 중"
+        pending != null -> "${learningQueryLabel(pending)} 조회 대기 중"
         snapshot.failure == LearningFailure.STORAGE -> "학습 캐시를 읽거나 저장하지 못했습니다. 다시 시도해 주세요."
         snapshot.failure == LearningFailure.NETWORK -> "네트워크 조회 실패 · 이전 결과가 있으면 유지합니다."
         snapshot.failure == LearningFailure.TIMEOUT -> "조회 대기 시간 초과 · 이전 결과가 있으면 유지합니다."
