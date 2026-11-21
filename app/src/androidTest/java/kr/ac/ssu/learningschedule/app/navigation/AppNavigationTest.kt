@@ -1,6 +1,6 @@
 package kr.ac.ssu.learningschedule.app.navigation
 
-import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,13 +8,12 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.testing.TestNavHostController
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import kr.ac.ssu.learningschedule.app.theme.SsuScheduleTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +26,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AppNavigationTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var navController: TestNavHostController
 
@@ -90,14 +89,14 @@ class AppNavigationTest {
         click("학습 일정")
         click("학습 항목 상세 미리보기")
         assertDestination(AppDestination.LEARNING_DETAIL)
-        pressBack()
+        pressBack(AppDestination.LEARNING)
         assertDestination(AppDestination.LEARNING)
         click("홈")
         click("수업 상세 미리보기")
         click("뒤로")
         assertDestination(AppDestination.HOME)
         click("학습 항목 상세 미리보기")
-        pressBack()
+        pressBack(AppDestination.HOME)
         assertDestination(AppDestination.HOME)
     }
 
@@ -115,7 +114,7 @@ class AppNavigationTest {
         assertDestination(AppDestination.LOGIN)
         click("화면 이동 미리보기")
         assertDestination(AppDestination.HOME)
-        pressBack()
+        pressBack(AppDestination.LOGIN)
         assertDestination(AppDestination.LOGIN)
     }
 
@@ -154,9 +153,10 @@ class AppNavigationTest {
         compose.waitForIdle()
     }
 
-    private fun pressBack() {
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        compose.waitForIdle()
+    private fun pressBack(expected: AppDestination) {
+        SystemBackSupport(compose) { compose.activity }.pressAndAwait(expected.route, {
+            compose.runOnUiThread { navController.currentDestination?.route }
+        })
     }
 
     private fun assertDestination(destination: AppDestination) {
