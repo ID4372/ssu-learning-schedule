@@ -16,6 +16,8 @@ import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeScope
 import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeSnapshot
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableUiState
+import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry
+import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListUiState
 
 @Composable
 internal fun HomeScreen(
@@ -27,7 +29,10 @@ internal fun HomeScreen(
     recentNotices: NoticeSnapshot = NoticeSnapshot(NoticeScope()),
     onRefreshNotices: () -> Unit = {},
     onAllNotices: () -> Unit = {},
-    onAllLearning: () -> Unit = {}
+    onAllLearning: () -> Unit = {},
+    learning: LearningListUiState? = null,
+    onLearningItem: (LearningEntry) -> Unit = {},
+    onRestoreLearning: (() -> Unit)? = null
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -39,6 +44,11 @@ internal fun HomeScreen(
         HomeClasses(timetable, onClass, clock)
         OutlinedButton(onClick = onTimetable) { Text("주간 시간표 보기") }
         OutlinedButton(onClick = onAllLearning) { Text("학습 일정 전체 보기") }
+        onRestoreLearning?.let { restore ->
+            Text("이전에 선택한 항목은 추가 강좌 비교 조회가 필요합니다.")
+            OutlinedButton(onClick = restore) { Text("선택한 항목 조회 후 복구") }
+        }
+        learning?.let { HomeLearning(it, clock, onLearningItem) }
         RecentNotices(recentNotices, onRefreshNotices, onAllNotices)
     }
 }

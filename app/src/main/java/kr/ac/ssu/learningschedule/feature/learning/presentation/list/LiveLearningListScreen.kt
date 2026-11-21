@@ -20,7 +20,8 @@ import kr.ac.ssu.learningschedule.feature.learning.domain.repository.*
 import kr.ac.ssu.learningschedule.feature.learning.domain.usecase.*
 
 @Composable
-internal fun LiveLearningListScreen(model: LearningListViewModel, clock: Clock = Clock.systemUTC()) {
+internal fun LiveLearningListScreen(model: LearningListViewModel, clock: Clock = Clock.systemUTC(),
+    onItem: (LearningEntry) -> Unit = {}) {
     val observed by model.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(model, lifecycle, clock) {
@@ -33,7 +34,7 @@ internal fun LiveLearningListScreen(model: LearningListViewModel, clock: Clock =
     }
     // Reading observed schedules recomposition; currentState validates against synchronous sources.
     key(observed.selection.session, observed.selection.selectionGeneration) {
-        LearningListContent(model.currentState(), model::refresh, model::selectCourse, model::selectType)
+        LearningListContent(model.currentState(), model::refresh, model::selectCourse, model::selectType, onItem)
     }
 }
 
@@ -42,7 +43,8 @@ internal fun LearningListContent(
     state: LearningListUiState,
     refresh: (LearningQuery) -> Unit,
     selectCourse: (Int?) -> Unit = {},
-    selectType: (LearningItemType?) -> Unit = {}
+    selectType: (LearningItemType?) -> Unit = {},
+    onItem: (LearningEntry) -> Unit = {}
 ) {
     val snapshot = state.snapshot
     LazyColumn(Modifier.fillMaxSize().testTag("learning_list"),
@@ -90,6 +92,11 @@ internal fun LearningListContent(
                         else -> "마감 예정"
                     })
                     entry.item.dueAt?.let { Text(formatLearningDeadlineKst(it)) }
+                    if (kr.ac.ssu.learningschedule.feature.learning.presentation.detail.validLearningIdentity(entry)) {
+                        TextButton(onClick = { onItem(entry) }) { Text("학습 항목 상세 보기") }
+                    } else {
+                        Text("항목 식별 정보가 없어 상세를 열 수 없습니다. 다시 조회해 주세요.")
+                    }
                     snapshot.courseSucceededAt[entry.courseId]?.let {
                         Text("과목 마지막 조회 성공: ${formatLearningDeadlineKst(Instant.ofEpochMilli(it))}",
                             style = MaterialTheme.typography.bodySmall)
@@ -101,7 +108,7 @@ internal fun LearningListContent(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("영상 수집은 공식 LMS 원본과 대조하지 않았습니다. 0건이어도 영상이 없다는 뜻은 아닙니다.")
                 Text("조회 결과는 LMS가 반환한 범위입니다. 완료·지난·마감 없는 항목이 제외될 수 있으며 실시간 정보나 제출·출석 가능 여부를 보장하지 않습니다.")
-                Text("일반 마감의 명시된 시간대만 KST로 표시합니다. 지각 제출·접근 잠금 시각은 일반 마감으로 사용하지 않습니다. 상세 연결은 후속 제공 예정입니다.")
+                Text("일반 마감의 명시된 시간대만 KST로 표시합니다. 지각 제출·접근 잠금 시각은 일반 마감으로 사용하지 않습니다.")
                 Text("전체 강좌 비교는 출석·공지·점수도 추가 조회하며 전체 영상 수집을 보장하지 않습니다.")
                 OutlinedButton(onClick = { refresh(LearningQuery.SUBJECTS_COMPARISON) },
                     enabled = state.canQuery && snapshot.status != LearningStatus.LOADING) { Text("추가 강좌 조회로 비교") }
