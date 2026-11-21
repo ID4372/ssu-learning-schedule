@@ -37,7 +37,9 @@ data class WidgetClassSectionSummary(
     val currentClasses: List<ClassSession> = emptyList(),
     val nextClasses: List<ClassSession> = emptyList(),
     val hasSyncWarning: Boolean = false,
-    val lastSucceededAt: Instant? = null
+    val lastSucceededAt: Instant? = null,
+    val currentTargetRefs: List<WidgetClassTargetRef?> = emptyList(),
+    val nextTargetRefs: List<WidgetClassTargetRef?> = emptyList()
 ) {
     val hasCurrentConflict: Boolean
         get() = currentClasses.size > 1
@@ -107,7 +109,8 @@ sealed interface WidgetSummary {
         val classSection: WidgetClassSectionSummary?,
         val learningSection: WidgetLearningSectionSummary?,
         val hasSyncWarning: Boolean,
-        val lastSucceededAt: Instant?
+        val lastSucceededAt: Instant?,
+        val scope: WidgetVerifiedScope? = null
     ) : WidgetSummary {
         override fun toString(): String =
             "WidgetSummary.Ready(sizeTier=$sizeTier, hasSyncWarning=$hasSyncWarning, redacted)"

@@ -2,10 +2,13 @@ package kr.ac.ssu.learningschedule.app.navigation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
@@ -42,6 +47,7 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.Timet
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.LiveNoticeListScreen
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.appNoticeViewModel
 import kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository
+import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningQuery
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LiveLearningListScreen
 import kr.ac.ssu.learningschedule.feature.learning.presentation.detail.*
@@ -56,12 +62,23 @@ internal fun AuthenticatedNavHost(
     noticeRepository: NoticeRepository? = null,
     learningViewModel: LearningListViewModel? = null,
     learningDetailViewModel: LearningDetailViewModel? = null,
-    settingsViewModel: SettingsViewModel? = null
+    settingsViewModel: SettingsViewModel? = null,
+    pendingWidgetNavigation: PendingWidgetNavigation? = null,
+    widgetNotice: String? = null,
+    onClearPendingWidgetNavigation: () -> Unit = {},
+    onWidgetNoticeChange: (String?) -> Unit = {}
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
     // Session key drops navigation and local pending choices on every new authentication generation.
     key(state.session) {
+        LaunchedEffect(pendingWidgetNavigation, state.session) {
+            val pending = pendingWidgetNavigation ?: return@LaunchedEffect
+            if (WidgetDeepLinkHandler.matchesAccountOwner(pending.request, state) == false) {
+                onWidgetNoticeChange(WidgetDeepLinkHandler.ACCOUNT_MISMATCH_NOTICE)
+                onClearPendingWidgetNavigation()
+            }
+        }
         if (state.selected == null) {
             Scaffold { padding ->
                 Column(
@@ -69,6 +86,28 @@ internal fun AuthenticatedNavHost(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("로그인 완료")
+                    val gateNotice = widgetNotice ?: if (pendingWidgetNavigation != null) {
+                        WidgetDeepLinkHandler.SEMESTER_REQUIRED_NOTICE
+                    } else {
+                        null
+                    }
+                    if (gateNotice != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = gateNotice,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (widgetNotice != null) {
+                                TextButton(onClick = { onWidgetNoticeChange(null) }) {
+                                    Text("닫기")
+                                }
+                            }
+                        }
+                    }
                     SemesterSelectionContent(uiState, model::refresh, model::select)
                     TextButton(onClick = onLogout) { Text("로그아웃") }
                 }
@@ -82,17 +121,27 @@ internal fun AuthenticatedNavHost(
             val detailState by detailModel.uiState.collectAsStateWithLifecycle()
             val controller = rememberNavController()
             var selectionFailed by remember { mutableStateOf(false) }
+            var cacheWaitTimedOut by remember(pendingWidgetNavigation?.sequence, state.selectionGeneration) {
+                mutableStateOf(false)
+            }
+            var requestedTodoForSequence by remember(pendingWidgetNavigation?.sequence, state.selectionGeneration) {
+                mutableStateOf<Long?>(null)
+            }
             val openLearning: (kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry, LearningOrigin) -> Unit = { row, origin ->
                 if (controller.currentDestination?.route?.startsWith("learning-detail/") != true) {
                     val token = detailModel.select(row, origin)
                     selectionFailed = token == null
                     if (token != null) {
+                        onWidgetNoticeChange(null)
                         controller.navigate("learning-detail/$token") { launchSingleTop = true }
                     }
                 }
             }
             val openClass: (kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableClassKey) -> Unit = { key ->
-                timetableModel.selectClass(key)?.let { token -> controller.navigate("class-detail/$token") }
+                timetableModel.selectClass(key)?.let { token ->
+                    onWidgetNoticeChange(null)
+                    controller.navigate("class-detail/$token")
+                }
             }
             val entry by controller.currentBackStackEntryAsState()
             val destination = AppDestination.entries.firstOrNull { it.route == entry?.destination?.route?.substringBefore("/") }
@@ -102,7 +151,111 @@ internal fun AuthenticatedNavHost(
                 if (previousRoute?.startsWith("learning-detail/") == true && destination in AppDestination.primaryDestinations) detailModel.clear()
                 previousRoute = entry?.destination?.route
             }
-            LaunchedEffect(learningState) {
+            LaunchedEffect(pendingWidgetNavigation?.sequence, state.selectionGeneration) {
+                if (pendingWidgetNavigation != null) {
+                    cacheWaitTimedOut = false
+                    delay(1_500L)
+                    cacheWaitTimedOut = true
+                }
+            }
+            LaunchedEffect(pendingWidgetNavigation, state, timetableState, learningState, cacheWaitTimedOut) {
+                val pending = pendingWidgetNavigation ?: return@LaunchedEffect
+                val liveLearningState = learningModel.currentState()
+                when (val resolution = WidgetDeepLinkHandler.resolve(
+                    request = pending.request,
+                    selection = state,
+                    timetableState = timetableState,
+                    learningState = liveLearningState,
+                    cacheWaitTimedOut = cacheWaitTimedOut
+                )) {
+                    WidgetDeepLinkResolution.Pending -> Unit
+                    WidgetDeepLinkResolution.RequestLearningTodoRefresh -> {
+                        if (requestedTodoForSequence != pending.sequence) {
+                            requestedTodoForSequence = pending.sequence
+                            learningModel.refresh(LearningQuery.TODO)
+                        }
+                    }
+                    is WidgetDeepLinkResolution.OpenClassDetail -> {
+                        detailModel.clear()
+                        val token = timetableModel.selectClass(resolution.key)
+                        if (token != null) {
+                            selectionFailed = false
+                            onWidgetNoticeChange(null)
+                            controller.navigate(AppDestination.TIMETABLE.route) {
+                                popUpTo(AppDestination.HOME.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                            controller.navigate("class-detail/$token") {
+                                popUpTo(AppDestination.TIMETABLE.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            onWidgetNoticeChange(WidgetDeepLinkHandler.CLASS_NOT_FOUND_NOTICE)
+                            controller.navigate(AppDestination.TIMETABLE.route) {
+                                popUpTo(AppDestination.HOME.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
+                    is WidgetDeepLinkResolution.OpenLearningDetail -> {
+                        val token = detailModel.select(resolution.entry, LearningOrigin.LEARNING)
+                        if (token != null) {
+                            selectionFailed = false
+                            onWidgetNoticeChange(null)
+                            controller.navigate(AppDestination.LEARNING.route) {
+                                popUpTo(AppDestination.HOME.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                            controller.navigate("learning-detail/$token") {
+                                popUpTo(AppDestination.LEARNING.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            onWidgetNoticeChange(WidgetDeepLinkHandler.LEARNING_NOT_FOUND_NOTICE)
+                            controller.navigate(AppDestination.LEARNING.route) {
+                                popUpTo(AppDestination.HOME.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
+                    WidgetDeepLinkResolution.OpenLearningList -> {
+                        detailModel.clear()
+                        selectionFailed = false
+                        onWidgetNoticeChange(null)
+                        controller.navigate(AppDestination.LEARNING.route) {
+                            popUpTo(AppDestination.HOME.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
+                    is WidgetDeepLinkResolution.FallbackToTimetable -> {
+                        detailModel.clear()
+                        onWidgetNoticeChange(resolution.message)
+                        controller.navigate(AppDestination.TIMETABLE.route) {
+                            popUpTo(AppDestination.HOME.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
+                    is WidgetDeepLinkResolution.FallbackToLearning -> {
+                        detailModel.clear()
+                        onWidgetNoticeChange(resolution.message)
+                        controller.navigate(AppDestination.LEARNING.route) {
+                            popUpTo(AppDestination.HOME.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
+                    is WidgetDeepLinkResolution.Rejected -> {
+                        onWidgetNoticeChange(resolution.message)
+                        onClearPendingWidgetNavigation()
+                    }
+                }
+            }
+            LaunchedEffect(learningState, pendingWidgetNavigation) {
+                if (pendingWidgetNavigation != null) return@LaunchedEffect
                 detailModel.restore()?.let { token ->
                     val origin = detailModel.currentState(token).selection?.origin
                     controller.navigate(AppDestination.HOME.route) { popUpTo(AppDestination.HOME.route) { inclusive = true } }
@@ -125,6 +278,21 @@ internal fun AuthenticatedNavHost(
                             }
                         })
                         if (selectionFailed) Text("항목이 변경되었거나 식별할 수 없습니다. 다시 조회한 뒤 선택해 주세요.")
+                        if (widgetNotice != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = widgetNotice,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                TextButton(onClick = { onWidgetNoticeChange(null) }) {
+                                    Text("닫기")
+                                }
+                            }
+                        }
                     }
                 },
                 bottomBar = {

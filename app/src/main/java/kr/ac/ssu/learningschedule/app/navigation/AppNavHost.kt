@@ -1,7 +1,9 @@
 package kr.ac.ssu.learningschedule.app.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +16,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,7 @@ import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningLis
 import kr.ac.ssu.learningschedule.feature.notice.presentation.list.NoticeListScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDetailScreen
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableScreen
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkParseResult
 
 /**
  * Authenticated content is selected by process authentication state, never preview routes.
@@ -56,20 +62,89 @@ internal fun AppNavHost(
     noticeRepository: kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository? = null,
     learningViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel? = null,
     learningDetailViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.detail.LearningDetailViewModel? = null,
-    settingsViewModel: kr.ac.ssu.learningschedule.app.settings.presentation.SettingsViewModel? = null
+    settingsViewModel: kr.ac.ssu.learningschedule.app.settings.presentation.SettingsViewModel? = null,
+    widgetDeepLinkEvent: WidgetDeepLinkEvent = WidgetDeepLinkEvent(),
+    onWidgetDeepLinkConsumed: (Long) -> Unit = {}
 ) {
     val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
     // Keep only minimal navigation intent outside the authenticated graph for reauthentication.
     val learningModel = learningViewModel ?: appLearningListViewModel()
     val learningDetailModel = learningDetailViewModel ?: appLearningDetailViewModel(learningModel)
+    var pendingWidgetNavigation by remember { mutableStateOf<PendingWidgetNavigation?>(null) }
+    var deepLinkNotice by remember { mutableStateOf<String?>(null) }
+    var wasAuthenticated by remember { mutableStateOf(uiState.isAuthenticated) }
+    var lastConsumedSequence by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(uiState.isAuthenticated, uiState.isCleaningUp) {
+        if ((wasAuthenticated && !uiState.isAuthenticated) || uiState.isCleaningUp) {
+            pendingWidgetNavigation = null
+            deepLinkNotice = null
+        }
+        wasAuthenticated = uiState.isAuthenticated
+    }
+
+    LaunchedEffect(widgetDeepLinkEvent.sequence, widgetDeepLinkEvent.result) {
+        val sequence = widgetDeepLinkEvent.sequence
+        val result = widgetDeepLinkEvent.result
+        if (sequence > lastConsumedSequence && result != WidgetDeepLinkParseResult.None) {
+            lastConsumedSequence = sequence
+            onWidgetDeepLinkConsumed(sequence)
+            if (uiState.isCleaningUp) {
+                pendingWidgetNavigation = null
+                deepLinkNotice = null
+            } else {
+                when (result) {
+                    is WidgetDeepLinkParseResult.Valid -> {
+                        pendingWidgetNavigation = PendingWidgetNavigation(sequence, result.request)
+                        deepLinkNotice = null
+                    }
+                    WidgetDeepLinkParseResult.Invalid -> {
+                        pendingWidgetNavigation = null
+                        deepLinkNotice = WidgetDeepLinkHandler.INVALID_REQUEST_NOTICE
+                    }
+                    WidgetDeepLinkParseResult.None -> Unit
+                }
+            }
+        }
+    }
+
     if (uiState.isAuthenticated) {
-        AuthenticatedNavHost(semesterViewModel ?: appSemesterViewModel(), {
-            learningDetailModel.clear()
-            loginViewModel.logout()
-        }, timetableViewModel, noticeRepository = noticeRepository, learningViewModel = learningModel,
-            learningDetailViewModel = learningDetailModel, settingsViewModel = settingsViewModel)
+        AuthenticatedNavHost(
+            model = semesterViewModel ?: appSemesterViewModel(),
+            onLogout = {
+                pendingWidgetNavigation = null
+                deepLinkNotice = null
+                learningDetailModel.clear()
+                loginViewModel.logout()
+            },
+            timetableViewModel = timetableViewModel,
+            noticeRepository = noticeRepository,
+            learningViewModel = learningModel,
+            learningDetailViewModel = learningDetailModel,
+            settingsViewModel = settingsViewModel,
+            pendingWidgetNavigation = pendingWidgetNavigation,
+            widgetNotice = deepLinkNotice,
+            onClearPendingWidgetNavigation = { pendingWidgetNavigation = null },
+            onWidgetNoticeChange = { notice -> deepLinkNotice = notice }
+        )
     } else {
-        PreviewNavHost(navController, isPreviewEnabled, uiState, loginViewModel)
+        val unauthenticatedNotice = deepLinkNotice ?: if (pendingWidgetNavigation != null) {
+            WidgetDeepLinkHandler.LOGIN_REQUIRED_NOTICE
+        } else {
+            null
+        }
+        PreviewNavHost(
+            navController = navController,
+            isPreviewEnabled = isPreviewEnabled,
+            uiState = uiState,
+            loginViewModel = loginViewModel,
+            widgetNotice = unauthenticatedNotice,
+            onDismissWidgetNotice = if (deepLinkNotice != null) {
+                { deepLinkNotice = null }
+            } else {
+                null
+            }
+        )
     }
 }
 
@@ -109,7 +184,9 @@ private fun PreviewNavHost(
     navController: NavHostController,
     isPreviewEnabled: Boolean,
     uiState: LoginUiState,
-    loginViewModel: LoginViewModel
+    loginViewModel: LoginViewModel,
+    widgetNotice: String? = null,
+    onDismissWidgetNotice: (() -> Unit)? = null
 ) {
     LaunchedEffect(uiState.generation, uiState.isLoading) {
         // Never restore a pre-logout route. Preview content itself contains no private data.
@@ -117,6 +194,15 @@ private fun PreviewNavHost(
         // Recreating LOGIN while its request starts would discard the user's retry identity.
         if (uiState.generation > 0 && !uiState.isLoading &&
             currentRoute != null && currentRoute != AppDestination.LOGIN.route) {
+            navController.navigate(AppDestination.LOGIN.route) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+    LaunchedEffect(widgetNotice) {
+        val currentRoute = navController.currentDestination?.route
+        if (widgetNotice != null && currentRoute != null && currentRoute != AppDestination.LOGIN.route) {
             navController.navigate(AppDestination.LOGIN.route) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -150,6 +236,23 @@ private fun PreviewNavHost(
                         }
                     }
                 )
+                if (widgetNotice != null && destination == AppDestination.LOGIN) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = widgetNotice,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (onDismissWidgetNotice != null) {
+                            TextButton(onClick = onDismissWidgetNotice) {
+                                Text("닫기")
+                            }
+                        }
+                    }
+                }
                 if (isPreview) {
                     Text(
                         "화면 이동 미리보기 · 미인증 · 데이터 미조회",

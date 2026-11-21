@@ -9,6 +9,8 @@ import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEnt
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheFailureReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassSectionSummary
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassTargetRef
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkScope
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningSectionSummary
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSectionAvailability
@@ -66,7 +68,15 @@ object WidgetUiStateMapper {
                 hasSyncWarning = summary.hasSyncWarning,
                 lastSyncedText = formatKstTimestamp(summary.lastSucceededAt),
                 displaySettings = summary.displaySettings,
-                settingsReadError = summary.settingsReadError
+                settingsReadError = summary.settingsReadError,
+                deepLinkScope = summary.scope?.let { verified ->
+                    WidgetDeepLinkScope(
+                        ownerKey = verified.ownerKey,
+                        lmsTermId = verified.lmsTermId,
+                        academicYear = verified.academicYear,
+                        term = verified.term
+                    )
+                }
             )
         }
     }
@@ -80,21 +90,29 @@ object WidgetUiStateMapper {
         }
         return WidgetClassSectionUi(
             availability = section.availability,
-            currentClasses = section.currentClasses.map(::mapClassItem),
-            nextClasses = section.nextClasses.map(::mapClassItem),
+            currentClasses = section.currentClasses.mapIndexed { index, session ->
+                mapClassItem(session, section.currentTargetRefs.getOrNull(index))
+            },
+            nextClasses = section.nextClasses.mapIndexed { index, session ->
+                mapClassItem(session, section.nextTargetRefs.getOrNull(index))
+            },
             hasCurrentConflict = section.hasCurrentConflict,
             hasNextConflict = section.hasNextConflict,
             unavailableMessage = unavailableMessage
         )
     }
 
-    private fun mapClassItem(session: ClassSession): WidgetClassItemUi {
+    private fun mapClassItem(
+        session: ClassSession,
+        targetRef: WidgetClassTargetRef?
+    ): WidgetClassItemUi {
         val start = session.startTime.format(classTimeFormatter)
         val end = session.endTime.format(classTimeFormatter)
         return WidgetClassItemUi(
             subjectName = session.subject.nameAndSection,
             timeRangeText = "$start~$end",
-            classroom = session.classroom
+            classroom = session.classroom,
+            targetRef = targetRef
         )
     }
 

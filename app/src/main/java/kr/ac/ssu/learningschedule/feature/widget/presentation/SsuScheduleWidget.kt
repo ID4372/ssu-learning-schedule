@@ -1,6 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -12,6 +13,8 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
@@ -33,6 +36,8 @@ import androidx.glance.text.TextStyle
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkRequest
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkScope
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetScopeValidation
@@ -101,7 +106,8 @@ class SsuScheduleWidget(
     private val readerProvider: (Context) -> WidgetCacheReader? = ::resolveDefaultReader,
     private val settingsProvider: (Context) -> WidgetSettingsRepository? = ::resolveDefaultSettingsRepository,
     private val nowProvider: () -> Instant = Instant::now,
-    private val buildWidgetSummary: BuildWidgetSummaryUseCase = BuildWidgetSummaryUseCase()
+    private val buildWidgetSummary: BuildWidgetSummaryUseCase = BuildWidgetSummaryUseCase(),
+    private val deepLinkIntentProvider: (Context, WidgetDeepLinkRequest) -> Intent? = ::resolveDefaultDeepLinkIntent
 ) : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(WidgetSizeBuckets.ALL)
@@ -109,6 +115,10 @@ class SsuScheduleWidget(
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val loaded = loadVerifiedWidgetData(context)
         val now = nowProvider()
+        val widgetInstanceKey = "g${id.hashCode()}"
+        val actionBuilder: (WidgetDeepLinkRequest) -> Action? = { request ->
+            deepLinkIntentProvider(context, request)?.let(WidgetActionFactory::createGlanceAction)
+        }
         provideContent {
             val sizeTier = WidgetSizeBuckets.classify(LocalSize.current)
             val uiState = mapLoadedData(
@@ -117,7 +127,11 @@ class SsuScheduleWidget(
                 now = now
             )
             GlanceTheme(colors = SsuWidgetColorProviders) {
-                SsuScheduleWidgetContent(state = uiState)
+                SsuScheduleWidgetContent(
+                    state = uiState,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
+                )
             }
         }
     }
@@ -240,9 +254,17 @@ class SsuScheduleWidget(
 }
 
 @Composable
-fun SsuScheduleWidgetContent(state: WidgetUiState) {
+fun SsuScheduleWidgetContent(
+    state: WidgetUiState,
+    widgetInstanceKey: String = "default",
+    actionBuilder: (WidgetDeepLinkRequest) -> Action? = { null }
+) {
     when (state) {
-        is WidgetUiState.Summary -> SummaryWidgetContent(state = state)
+        is WidgetUiState.Summary -> SummaryWidgetContent(
+            state = state,
+            widgetInstanceKey = widgetInstanceKey,
+            actionBuilder = actionBuilder
+        )
         else -> StatusWidgetContent(state = state)
     }
 }
@@ -316,7 +338,11 @@ private fun StatusWidgetContent(state: WidgetUiState) {
 }
 
 @Composable
-private fun SummaryWidgetContent(state: WidgetUiState.Summary) {
+private fun SummaryWidgetContent(
+    state: WidgetUiState.Summary,
+    widgetInstanceKey: String,
+    actionBuilder: (WidgetDeepLinkRequest) -> Action?
+) {
     val padding = if (state.sizeTier == WidgetSizeTier.SMALL) 10.dp else 12.dp
     Column(
         modifier = GlanceModifier
@@ -374,7 +400,10 @@ private fun SummaryWidgetContent(state: WidgetUiState.Summary) {
             Spacer(modifier = GlanceModifier.height(6.dp))
             ClassSummarySection(
                 section = classSection,
-                sizeTier = state.sizeTier
+                sizeTier = state.sizeTier,
+                deepLinkScope = state.deepLinkScope,
+                widgetInstanceKey = widgetInstanceKey,
+                actionBuilder = actionBuilder
             )
         }
 
@@ -383,7 +412,10 @@ private fun SummaryWidgetContent(state: WidgetUiState.Summary) {
             Spacer(modifier = GlanceModifier.height(if (classSection != null) 6.dp else 4.dp))
             LearningSummarySection(
                 section = learningSection,
-                sizeTier = state.sizeTier
+                sizeTier = state.sizeTier,
+                deepLinkScope = state.deepLinkScope,
+                widgetInstanceKey = widgetInstanceKey,
+                actionBuilder = actionBuilder
             )
         }
 
@@ -406,7 +438,10 @@ private fun SummaryWidgetContent(state: WidgetUiState.Summary) {
 @Composable
 private fun ClassSummarySection(
     section: WidgetClassSectionUi,
-    sizeTier: WidgetSizeTier
+    sizeTier: WidgetSizeTier,
+    deepLinkScope: WidgetDeepLinkScope?,
+    widgetInstanceKey: String,
+    actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
     Column(
         modifier = GlanceModifier
@@ -445,7 +480,10 @@ private fun ClassSummarySection(
             items = section.currentClasses,
             conflictText = section.currentConflictText,
             emptyText = "현재 수업 없음",
-            sizeTier = sizeTier
+            sizeTier = sizeTier,
+            deepLinkScope = deepLinkScope,
+            widgetInstanceKey = "${widgetInstanceKey}_cur",
+            actionBuilder = actionBuilder
         )
         Spacer(modifier = GlanceModifier.height(4.dp))
         ClassSlotBlock(
@@ -453,7 +491,10 @@ private fun ClassSummarySection(
             items = section.nextClasses,
             conflictText = section.nextConflictText,
             emptyText = "오늘 남은 수업 없음",
-            sizeTier = sizeTier
+            sizeTier = sizeTier,
+            deepLinkScope = deepLinkScope,
+            widgetInstanceKey = "${widgetInstanceKey}_nxt",
+            actionBuilder = actionBuilder
         )
     }
 }
@@ -464,7 +505,10 @@ private fun ClassSlotBlock(
     items: List<WidgetClassItemUi>,
     conflictText: String?,
     emptyText: String,
-    sizeTier: WidgetSizeTier
+    sizeTier: WidgetSizeTier,
+    deepLinkScope: WidgetDeepLinkScope?,
+    widgetInstanceKey: String,
+    actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
     if (items.isEmpty()) {
         Text(
@@ -492,8 +536,19 @@ private fun ClassSlotBlock(
         val previewItems = items.take(previewLimit)
         val extraCount = items.size - previewItems.size
         for (item in previewItems) {
+            val itemAction = WidgetActionFactory.buildClassDetailRequest(
+                scope = deepLinkScope,
+                item = item,
+                widgetInstanceKey = widgetInstanceKey
+            )?.let(actionBuilder)
+            val itemModifier = if (itemAction != null) {
+                GlanceModifier.fillMaxWidth().clickable(itemAction)
+            } else {
+                GlanceModifier.fillMaxWidth()
+            }
             Text(
                 text = "${item.subjectName} (${item.timeRangeText} · ${item.classroom})",
+                modifier = itemModifier,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
                     fontSize = 11.sp
@@ -515,29 +570,44 @@ private fun ClassSlotBlock(
     }
 
     val item = items.first()
-    Text(
-        text = "$label · ${item.subjectName}",
-        style = TextStyle(
-            color = GlanceTheme.colors.onSurface,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-        ),
-        maxLines = 1
-    )
-    Text(
-        text = "${item.timeRangeText} · ${item.classroom}",
-        style = TextStyle(
-            color = GlanceTheme.colors.onSurfaceVariant,
-            fontSize = 11.sp
-        ),
-        maxLines = 1
-    )
+    val slotAction = WidgetActionFactory.buildClassDetailRequest(
+        scope = deepLinkScope,
+        item = item,
+        widgetInstanceKey = widgetInstanceKey
+    )?.let(actionBuilder)
+    val slotModifier = if (slotAction != null) {
+        GlanceModifier.fillMaxWidth().clickable(slotAction)
+    } else {
+        GlanceModifier.fillMaxWidth()
+    }
+    Column(modifier = slotModifier) {
+        Text(
+            text = "$label · ${item.subjectName}",
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurface,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            maxLines = 1
+        )
+        Text(
+            text = "${item.timeRangeText} · ${item.classroom}",
+            style = TextStyle(
+                color = GlanceTheme.colors.onSurfaceVariant,
+                fontSize = 11.sp
+            ),
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
 private fun LearningSummarySection(
     section: WidgetLearningSectionUi,
-    sizeTier: WidgetSizeTier
+    sizeTier: WidgetSizeTier,
+    deepLinkScope: WidgetDeepLinkScope?,
+    widgetInstanceKey: String,
+    actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         val unavailable = section.unavailableMessage
@@ -579,11 +649,22 @@ private fun LearningSummarySection(
         }
 
         for (item in section.items) {
-            Column(
-                modifier = GlanceModifier
+            val itemAction = WidgetActionFactory.buildLearningDetailRequest(
+                scope = deepLinkScope,
+                item = item,
+                widgetInstanceKey = widgetInstanceKey
+            )?.let(actionBuilder)
+            val rowModifier = if (itemAction != null) {
+                GlanceModifier
                     .fillMaxWidth()
                     .padding(vertical = 2.dp)
-            ) {
+                    .clickable(itemAction)
+            } else {
+                GlanceModifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            }
+            Column(modifier = rowModifier) {
                 Text(
                     text = "[${item.typeLabel}] ${item.title}",
                     style = TextStyle(
@@ -607,8 +688,18 @@ private fun LearningSummarySection(
         val hiddenText = section.hiddenCountText
         if (hiddenText != null) {
             Spacer(modifier = GlanceModifier.height(2.dp))
+            val listAction = WidgetActionFactory.buildLearningListRequest(
+                scope = deepLinkScope,
+                widgetInstanceKey = widgetInstanceKey
+            )?.let(actionBuilder)
+            val hiddenModifier = if (listAction != null) {
+                GlanceModifier.fillMaxWidth().clickable(listAction)
+            } else {
+                GlanceModifier.fillMaxWidth()
+            }
             Text(
                 text = hiddenText,
+                modifier = hiddenModifier,
                 style = TextStyle(
                     color = GlanceTheme.colors.primary,
                     fontSize = 11.sp,
@@ -628,6 +719,14 @@ private fun resolveDefaultReader(context: Context): WidgetCacheReader? {
 private fun resolveDefaultSettingsRepository(context: Context): WidgetSettingsRepository? {
     val provider = context.applicationContext as? WidgetDependencyProvider ?: return null
     return provider.widgetSettingsRepository
+}
+
+private fun resolveDefaultDeepLinkIntent(
+    context: Context,
+    request: WidgetDeepLinkRequest
+): Intent? {
+    val provider = context.applicationContext as? WidgetDependencyProvider ?: return null
+    return provider.createWidgetDeepLinkIntent(request)
 }
 
 private const val WIDGET_HEADER_TITLE = "숭실 학습 일정"
