@@ -15,12 +15,19 @@ data class WidgetVerifiedScope(
     val lmsTermId: Int,
     val academicYear: Int?,
     val term: String?,
-    val selectionGeneration: Long
+    val selectionGeneration: Long,
+    val authGeneration: Long = 0L
 ) {
     val hasTimetableSemester: Boolean
         get() = academicYear != null && !term.isNullOrBlank()
 
     override fun toString(): String = "WidgetVerifiedScope(redacted)"
+}
+
+enum class WidgetScopeValidation {
+    VALID,
+    UNAUTHENTICATED,
+    SCOPE_CHANGED
 }
 
 enum class WidgetCacheFailureReason {

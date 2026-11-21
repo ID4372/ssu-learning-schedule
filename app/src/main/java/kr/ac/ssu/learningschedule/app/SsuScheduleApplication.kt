@@ -1,6 +1,8 @@
 package kr.ac.ssu.learningschedule.app
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
@@ -31,16 +33,21 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
 import kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.LmsTimetableRemoteDataSource
 import kr.ac.ssu.learningschedule.feature.timetable.data.repository.TimetableRepositoryImpl
+import kr.ac.ssu.learningschedule.feature.widget.application.WidgetRefreshCoordinator
+import kr.ac.ssu.learningschedule.feature.widget.application.WidgetRefreshEventObserver
 import kr.ac.ssu.learningschedule.feature.widget.data.LearningCacheReadOnlyAdapter
 import kr.ac.ssu.learningschedule.feature.widget.data.RoomWidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.data.TimetableCacheReadOnlyAdapter
 import kr.ac.ssu.learningschedule.feature.widget.data.repository.WidgetSettingsRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefreshReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefreshRequester
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
 import kr.ac.ssu.learningschedule.feature.widget.domain.usecase.SaveWidgetDisplaySettingsUseCase
 import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
+import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidgetReceiver
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetDependencyProvider
+import kr.ac.ssu.learningschedule.feature.widget.worker.WorkManagerWidgetPeriodicScheduler
 
 private val Application.selectedSemesterDataStore by preferencesDataStore(name = "selected_semester")
 private val widgetSettingsCorruptionTracker = WidgetPreferencesCorruptionTracker()
@@ -70,7 +77,10 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         TimetableRepositoryImpl(
             authRepository, semesterRepository,
             LmsTimetableRemoteDataSource(lmsGateway, ::isNetworkAvailable),
-            applicationScope, cache = timetableCache
+            applicationScope, cache = timetableCache,
+            onCacheCommitted = {
+                widgetRefreshCoordinator.enqueueRefresh(WidgetRefreshReason.TIMETABLE_CACHE_UPDATED)
+            }
         )
     }
     private val lmsSource by lazy { LmsAuthDataSource(::isNetworkAvailable, lmsGateway) }
@@ -79,7 +89,10 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
             authRepository, semesterRepository,
             kr.ac.ssu.learningschedule.feature.learning.data.remote.LmsLearningRemoteDataSource(
                 lmsGateway, ::isNetworkAvailable),
-            applicationScope, cache = learningCache
+            applicationScope, cache = learningCache,
+            onCacheCommitted = {
+                widgetRefreshCoordinator.enqueueRefresh(WidgetRefreshReason.LEARNING_CACHE_UPDATED)
+            }
         )
     }
     override val widgetCacheReader: WidgetCacheReader by lazy {
@@ -98,13 +111,33 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
             )
         )
     }
-    val widgetRefreshRequester: WidgetRefreshRequester by lazy {
+    private val glanceWidgetRefreshRequester by lazy {
         GlanceWidgetRefreshRequester(applicationContext)
     }
+    private val widgetPeriodicRefreshScheduler by lazy {
+        WorkManagerWidgetPeriodicScheduler(applicationContext)
+    }
+    override val widgetRefreshCoordinator: WidgetRefreshCoordinator by lazy {
+        WidgetRefreshCoordinator(
+            executeRefresh = { glanceWidgetRefreshRequester.refreshAllWidgets() },
+            periodicScheduler = widgetPeriodicRefreshScheduler,
+            coordinatorScope = applicationScope
+        )
+    }
+    private val widgetRefreshEventObserver by lazy {
+        WidgetRefreshEventObserver(
+            authRepository = authRepository,
+            semesterRepository = semesterRepository,
+            coordinator = widgetRefreshCoordinator,
+            scope = applicationScope
+        )
+    }
+    val widgetRefreshRequester: WidgetRefreshRequester
+        get() = widgetRefreshCoordinator
     val saveWidgetDisplaySettingsUseCase: SaveWidgetDisplaySettingsUseCase by lazy {
         SaveWidgetDisplaySettingsUseCase(
             repository = widgetSettingsRepository,
-            refreshRequester = widgetRefreshRequester
+            refreshRequester = widgetRefreshCoordinator
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.
@@ -114,7 +147,12 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
                 val success = try {
                     semesterRepository.clearForLogout { subjectStorage.clearPersonalData() }
                     true
-                } catch (_: Exception) { false }
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    // 개인 캐시 삭제 이후 즉시 Glance 위젯을 비개인정보 상태(LoginRequired)로 갱신 요청한다.
+                    widgetRefreshCoordinator.requestImmediateLogoutCleanup()
+                }
                 completion(success)
             }
         }
@@ -124,6 +162,24 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         SemesterRepositoryImpl(
             authRepository, lmsSource, DataStoreSelectedSemesterStore(selectedSemesterDataStore), applicationScope
         )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        widgetRefreshEventObserver.start()
+        if (hasInstalledWidgets()) {
+            widgetRefreshCoordinator.onWidgetsActive()
+        }
+    }
+
+    private fun hasInstalledWidgets(): Boolean {
+        return try {
+            val manager = AppWidgetManager.getInstance(this)
+            val provider = ComponentName(this, SsuScheduleWidgetReceiver::class.java)
+            manager.getAppWidgetIds(provider).isNotEmpty()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun isNetworkAvailable(): Boolean {

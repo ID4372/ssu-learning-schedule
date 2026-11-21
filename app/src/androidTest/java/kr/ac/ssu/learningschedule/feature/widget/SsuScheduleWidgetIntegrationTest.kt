@@ -32,6 +32,7 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
 import kr.ac.ssu.learningschedule.feature.account.domain.repository.SemesterRepository
 import kr.ac.ssu.learningschedule.feature.learning.data.cache.LearningIdentity
 import kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache
+import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningDeadlineCandidates
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningQuery
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningState
@@ -167,7 +168,8 @@ class SsuScheduleWidgetIntegrationTest {
                         title = "그래프 탐색 과제",
                         itemType = LearningItemType.ASSIGNMENT,
                         dueAt = Instant.parse("2026-11-25T14:59:00Z")
-                    )
+                    ),
+                    deadlines = LearningDeadlineCandidates(dueAt = "2026-11-25T14:59:00Z")
                 )
             ),
             succeededAt = syncedAt.toEpochMilli(),

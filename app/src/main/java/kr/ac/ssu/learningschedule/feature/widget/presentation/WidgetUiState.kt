@@ -95,6 +95,13 @@ sealed interface WidgetUiState {
             readError = settingsReadError
         )
 
+        val staleCacheNoticeText: String?
+            get() = if (hasSyncWarning) {
+                "이전 저장 일정 표시 · 오래된 정보일 수 있어요"
+            } else {
+                null
+            }
+
         override val footerText: String? = lastSyncedText?.let { text -> "마지막 갱신 $text" }
 
         override fun toString(): String =

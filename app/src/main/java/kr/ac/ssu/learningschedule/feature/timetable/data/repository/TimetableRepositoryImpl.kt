@@ -35,7 +35,8 @@ class TimetableRepositoryImpl(
     private val source: TimetableRemoteDataSource,
     scope: CoroutineScope,
     private val courses: CourseCatalogSource = UnavailableCourseCatalogSource,
-    private val cache: TimetableCache
+    private val cache: TimetableCache,
+    private val onCacheCommitted: () -> Unit = {}
 ) : TimetableRepository {
     private val mutableState = MutableStateFlow(TimetableState())
     override val state = mutableState.asStateFlow()
@@ -157,7 +158,8 @@ class TimetableRepositoryImpl(
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { CourseCatalog(context, availability = CourseCatalogAvailability.FAILED) }
         } else null
-        semesters.commitIfCurrent(context) {
+        var cacheCommitted = false
+        val committedCurrent = semesters.commitIfCurrent(context) {
             if (!isSelected(context, selected)) return@commitIfCurrent
             var failure = result.failure
             val raw = result.timetable
@@ -174,9 +176,12 @@ class TimetableRepositoryImpl(
             } else if (failure != null) {
                 try {
                     cache.failure(cacheScope(context, selected), attemptedAt, failure)
-                    if (isSelected(context, selected)) mutableState.value = previous.copy(context = context,
-                        status = TimetableStatus.FAILED, failure = failure, attemptedAt = attemptedAt,
-                        attemptResult = SyncAttemptResult.FAILED)
+                    if (isSelected(context, selected)) {
+                        mutableState.value = previous.copy(context = context,
+                            status = TimetableStatus.FAILED, failure = failure, attemptedAt = attemptedAt,
+                            attemptResult = SyncAttemptResult.FAILED)
+                        cacheCommitted = true
+                    }
                 } catch (_: Exception) {
                     if (isSelected(context, selected)) mutableState.value = previous.copy(context = context,
                         status = TimetableStatus.FAILED, failure = TimetableFailure.STORAGE)
@@ -189,13 +194,19 @@ class TimetableRepositoryImpl(
                 try {
                     cache.replace(cacheScope(context, selected), snapshot, attemptedAt, Instant.now())
                     val saved = cache.read(cacheScope(context, selected))
-                    if (isSelected(context, selected)) mutableState.value = cachedState(context, saved)
+                    if (isSelected(context, selected)) {
+                        mutableState.value = cachedState(context, saved)
+                        cacheCommitted = true
+                    }
                 } catch (_: Exception) {
                     // A failed/rolled-back transaction cannot publish network success.
                     if (isSelected(context, selected)) mutableState.value = previous.copy(context = context,
                         status = TimetableStatus.FAILED, failure = TimetableFailure.STORAGE)
                 }
             }
+        }
+        if (committedCurrent && cacheCommitted) {
+            onCacheCommitted()
         }
     }
 }

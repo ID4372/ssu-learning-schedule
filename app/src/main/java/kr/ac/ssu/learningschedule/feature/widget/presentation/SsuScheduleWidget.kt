@@ -35,9 +35,11 @@ import kotlinx.coroutines.CancellationException
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetScopeValidation
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSectionAvailability
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSizeTier
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetVerifiedScope
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
 import kr.ac.ssu.learningschedule.feature.widget.domain.usecase.BuildWidgetSummaryUseCase
@@ -157,6 +159,7 @@ class SsuScheduleWidget(
         }
 
         return LoadedWidgetData.Ready(
+            reader = reader,
             cacheResult = result,
             settingsSnapshot = settingsSnapshot
         )
@@ -170,13 +173,37 @@ class SsuScheduleWidget(
         return when (loaded) {
             LoadedWidgetData.Unauthenticated -> WidgetUiState.LoginRequired
             is LoadedWidgetData.FatalFailure -> WidgetUiState.ReadFailed(kind = loaded.kind)
-            is LoadedWidgetData.Ready -> WidgetUiStateMapper.map(
-                result = loaded.cacheResult,
-                settingsSnapshot = loaded.settingsSnapshot,
-                sizeTier = sizeTier,
-                now = now,
-                buildWidgetSummary = buildWidgetSummary
-            )
+            is LoadedWidgetData.Ready -> {
+                // Glance 적용 직전에 인증·계정·학기 세대가 무효화되지 않았는지 한 번 더 확인한다.
+                val verifiedScope = extractVerifiedScope(loaded.cacheResult)
+                if (verifiedScope != null) {
+                    when (loaded.reader.isScopeStillValid(verifiedScope)) {
+                        WidgetScopeValidation.UNAUTHENTICATED -> return WidgetUiState.LoginRequired
+                        WidgetScopeValidation.SCOPE_CHANGED -> {
+                            return WidgetUiState.ReadFailed(kind = WidgetReadFailureKind.SCOPE_MISMATCH)
+                        }
+                        WidgetScopeValidation.VALID -> Unit
+                    }
+                }
+                WidgetUiStateMapper.map(
+                    result = loaded.cacheResult,
+                    settingsSnapshot = loaded.settingsSnapshot,
+                    sizeTier = sizeTier,
+                    now = now,
+                    buildWidgetSummary = buildWidgetSummary
+                )
+            }
+        }
+    }
+
+    private fun extractVerifiedScope(result: WidgetCacheReadResult): WidgetVerifiedScope? {
+        return when (result) {
+            is WidgetCacheReadResult.Available -> result.snapshot.scope
+            is WidgetCacheReadResult.Empty -> result.scope
+            WidgetCacheReadResult.Unauthenticated,
+            WidgetCacheReadResult.SemesterRequired,
+            WidgetCacheReadResult.ScopeMismatch,
+            is WidgetCacheReadResult.ReadFailure -> null
         }
     }
 
@@ -205,6 +232,7 @@ class SsuScheduleWidget(
         data class FatalFailure(val kind: WidgetReadFailureKind) : LoadedWidgetData
 
         data class Ready(
+            val reader: WidgetCacheReader,
             val cacheResult: WidgetCacheReadResult,
             val settingsSnapshot: WidgetDisplaySettingsSnapshot
         ) : LoadedWidgetData
@@ -324,6 +352,20 @@ private fun SummaryWidgetContent(state: WidgetUiState.Summary) {
                     maxLines = 1
                 )
             }
+        }
+
+        val staleNotice = state.staleCacheNoticeText
+        if (staleNotice != null) {
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = staleNotice,
+                modifier = GlanceModifier.fillMaxWidth(),
+                style = TextStyle(
+                    color = GlanceTheme.colors.error,
+                    fontSize = 10.sp
+                ),
+                maxLines = 1
+            )
         }
 
         // 수업과 학습을 함께 표시할 때는 현재·다음 수업 영역을 우선 배치한다.
