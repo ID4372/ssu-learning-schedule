@@ -18,8 +18,11 @@ import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableS
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheFailureReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheSnapshot
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningCacheData
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningCacheStatus
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheData
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheStatus
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetVerifiedScope
@@ -126,6 +129,56 @@ class WidgetUiStateMapperTest {
         assertFalse(renderedText.contains("비밀과목명"))
         assertFalse(renderedText.contains("비밀강의실"))
         assertFalse(renderedText.contains("비밀과제제목"))
+    }
+
+    @Test
+    fun propagatesDisplaySettingsAndReadErrorsWhileKeepingUnauthenticatedStateIsolated() {
+        val scope = WidgetVerifiedScope(
+            ownerKey = "hashed-owner",
+            lmsTermId = 20262,
+            academicYear = 2026,
+            term = "2학기",
+            selectionGeneration = 1L
+        )
+        val classesOnlySnapshot = WidgetDisplaySettingsSnapshot(
+            settings = WidgetDisplaySettings(showClasses = true, showLearning = false),
+            readError = null
+        )
+
+        // 미인증 상태는 설정값과 무관하게 LoginRequired만 반환한다.
+        val unauthenticated = WidgetUiStateMapper.map(
+            result = WidgetCacheReadResult.Unauthenticated,
+            settingsSnapshot = classesOnlySnapshot
+        )
+        assertEquals(WidgetUiState.LoginRequired, unauthenticated)
+        assertEquals(null, unauthenticated.displaySettingsSummaryText)
+
+        // 정상 빈 상태 및 캐시 준비 상태에는 비민감 표시 설정과 읽기 오류가 전달된다.
+        val emptyWithClassesOnly = WidgetUiStateMapper.map(
+            result = WidgetCacheReadResult.Empty(
+                scope = scope,
+                isSyncedEmpty = true,
+                lastSucceededAt = null
+            ),
+            settingsSnapshot = classesOnlySnapshot
+        ) as WidgetUiState.NoData
+        assertEquals(classesOnlySnapshot.settings, emptyWithClassesOnly.displaySettings)
+        assertEquals("표시 항목: 수업", emptyWithClassesOnly.displaySettingsSummaryText)
+
+        val recoveredSnapshot = WidgetDisplaySettingsSnapshot(
+            settings = WidgetDisplaySettings.DEFAULT,
+            readError = WidgetSettingsReadError.CORRUPTED_RECOVERED
+        )
+        val emptyWithRecovery = WidgetUiStateMapper.map(
+            result = WidgetCacheReadResult.Empty(
+                scope = scope,
+                isSyncedEmpty = false,
+                lastSucceededAt = null
+            ),
+            settingsSnapshot = recoveredSnapshot
+        ) as WidgetUiState.NoData
+        assertEquals(WidgetSettingsReadError.CORRUPTED_RECOVERED, emptyWithRecovery.settingsReadError)
+        assertEquals("표시 항목: 수업 · 학습 (설정 복구)", emptyWithRecovery.displaySettingsSummaryText)
     }
 
     @Test

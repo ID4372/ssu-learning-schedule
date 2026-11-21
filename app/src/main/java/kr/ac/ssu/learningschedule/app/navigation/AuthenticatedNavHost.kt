@@ -33,6 +33,7 @@ import kr.ac.ssu.learningschedule.app.SsuScheduleApplication
 import kr.ac.ssu.learningschedule.app.home.presentation.HomeScreen
 import kr.ac.ssu.learningschedule.app.home.presentation.RecentNoticesViewModel
 import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsScreen
+import kr.ac.ssu.learningschedule.app.settings.presentation.SettingsViewModel
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionContent
 import kr.ac.ssu.learningschedule.feature.account.presentation.semester.SemesterSelectionViewModel
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDetailScreen
@@ -54,7 +55,8 @@ internal fun AuthenticatedNavHost(
     homeClock: java.time.Clock = java.time.Clock.systemUTC(),
     noticeRepository: NoticeRepository? = null,
     learningViewModel: LearningListViewModel? = null,
-    learningDetailViewModel: LearningDetailViewModel? = null
+    learningDetailViewModel: LearningDetailViewModel? = null,
+    settingsViewModel: SettingsViewModel? = null
 ) {
     val uiState by model.uiState.collectAsStateWithLifecycle()
     val state = uiState.selection
@@ -148,7 +150,17 @@ internal fun AuthenticatedNavHost(
                             } else null)
                     }
                     composable(AppDestination.SETTINGS.route) {
-                        SettingsScreen(uiState, model::refresh, model::select, onLogout)
+                        val widgetSettingsModel = settingsViewModel ?: appSettingsViewModel()
+                        val widgetSettingsState by widgetSettingsModel.uiState.collectAsStateWithLifecycle()
+                        SettingsScreen(
+                            uiState = uiState,
+                            onRefresh = model::refresh,
+                            onApply = model::select,
+                            widgetSettingsState = widgetSettingsState,
+                            onToggleWidgetClasses = widgetSettingsModel::onShowClassesChanged,
+                            onToggleWidgetLearning = widgetSettingsModel::onShowLearningChanged,
+                            onLogout = onLogout
+                        )
                     }
                     composable(AppDestination.TIMETABLE.route) {
                         LiveTimetableScreen(timetableModel, openClass)
@@ -226,6 +238,24 @@ internal fun appTimetableViewModel(): TimetableViewModel {
                 require(modelClass.isAssignableFrom(TimetableViewModel::class.java))
                 return TimetableViewModel(
                     application.timetableRepository, application.semesterRepository, application.authRepository) as T
+            }
+        }
+    }
+    return viewModel(factory = factory)
+}
+
+@Composable
+internal fun appSettingsViewModel(): SettingsViewModel {
+    val application = LocalContext.current.applicationContext as SsuScheduleApplication
+    val factory = remember(application) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                require(modelClass.isAssignableFrom(SettingsViewModel::class.java))
+                return SettingsViewModel(
+                    repository = application.widgetSettingsRepository,
+                    saveWidgetDisplaySettings = application.saveWidgetDisplaySettingsUseCase
+                ) as T
             }
         }
     }

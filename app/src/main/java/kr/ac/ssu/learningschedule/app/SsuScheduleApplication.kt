@@ -20,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kr.ac.ssu.learningschedule.core.datastore.DataStoreSelectedSemesterStore
+import kr.ac.ssu.learningschedule.core.datastore.DataStoreWidgetPreferencesStore
+import kr.ac.ssu.learningschedule.core.datastore.WidgetPreferencesCorruptionTracker
+import kr.ac.ssu.learningschedule.core.datastore.widgetPreferencesCorruptionHandler
 import kr.ac.ssu.learningschedule.core.integration.lms.DefaultLmsGateway
 import kr.ac.ssu.learningschedule.feature.account.data.integration.LmsAuthDataSource
 import kr.ac.ssu.learningschedule.feature.account.data.repository.AuthRepositoryImpl
@@ -31,10 +34,22 @@ import kr.ac.ssu.learningschedule.feature.timetable.data.repository.TimetableRep
 import kr.ac.ssu.learningschedule.feature.widget.data.LearningCacheReadOnlyAdapter
 import kr.ac.ssu.learningschedule.feature.widget.data.RoomWidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.data.TimetableCacheReadOnlyAdapter
+import kr.ac.ssu.learningschedule.feature.widget.data.repository.WidgetSettingsRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefreshRequester
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
+import kr.ac.ssu.learningschedule.feature.widget.domain.usecase.SaveWidgetDisplaySettingsUseCase
+import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetDependencyProvider
 
 private val Application.selectedSemesterDataStore by preferencesDataStore(name = "selected_semester")
+private val widgetSettingsCorruptionTracker = WidgetPreferencesCorruptionTracker()
+// `DataStoreSelectedSemesterStore`는 학기 저장·로그아웃 시 clear()를 호출하므로
+// 비민감 위젯 표시 설정은 별도 Preferences DataStore 파일로 분리한다.
+private val Application.widgetDisplaySettingsDataStore by preferencesDataStore(
+    name = DataStoreWidgetPreferencesStore.DATASTORE_NAME,
+    corruptionHandler = widgetPreferencesCorruptionHandler(widgetSettingsCorruptionTracker)
+)
 
 class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -73,6 +88,23 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
             semesterRepository = semesterRepository,
             timetableSource = TimetableCacheReadOnlyAdapter(timetableCache),
             learningSource = LearningCacheReadOnlyAdapter(learningCache)
+        )
+    }
+    override val widgetSettingsRepository: WidgetSettingsRepository by lazy {
+        WidgetSettingsRepositoryImpl(
+            DataStoreWidgetPreferencesStore(
+                dataStore = widgetDisplaySettingsDataStore,
+                corruptionTracker = widgetSettingsCorruptionTracker
+            )
+        )
+    }
+    val widgetRefreshRequester: WidgetRefreshRequester by lazy {
+        GlanceWidgetRefreshRequester(applicationContext)
+    }
+    val saveWidgetDisplaySettingsUseCase: SaveWidgetDisplaySettingsUseCase by lazy {
+        SaveWidgetDisplaySettingsUseCase(
+            repository = widgetSettingsRepository,
+            refreshRequester = widgetRefreshRequester
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.

@@ -26,7 +26,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import kotlinx.coroutines.CancellationException
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
 
 private val WidgetLightColors = lightColorScheme(
     primary = Color(0xFF006874),
@@ -54,13 +59,14 @@ private val SsuWidgetColorProviders = ColorProviders(
 )
 
 /**
- * S09 Android 홈 화면 위젯의 Jetpack Glance 기본 구현(M4.1).
+ * S09 Android 홈 화면 위젯의 Jetpack Glance 구현(M4.1~M4.2).
  *
- * 현재 단계에서는 최초 추가·초기 렌더링·위젯 업데이트와 안전한 상태별 기본 화면만 제공하며,
- * 실제 수업·학습 내용 요약은 M4.3, 주기·이벤트 갱신은 M4.4, 상세 딥링크는 M4.5에서 연결한다.
+ * 현재 단계에서는 안전한 상태별 기본 화면과 DataStore 표시 항목 설정 전달까지 제공하며,
+ * 실제 수업·학습 내용 요약과 항목별 표시·숨김은 M4.3, 주기·이벤트 갱신은 M4.4, 상세 딥링크는 M4.5에서 연결한다.
  */
 class SsuScheduleWidget(
-    private val readerProvider: (Context) -> WidgetCacheReader? = ::resolveDefaultReader
+    private val readerProvider: (Context) -> WidgetCacheReader? = ::resolveDefaultReader,
+    private val settingsProvider: (Context) -> WidgetSettingsRepository? = ::resolveDefaultSettingsRepository
 ) : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -73,21 +79,49 @@ class SsuScheduleWidget(
     }
 
     /**
-     * 현재 프로세스의 읽기 전용 캐시 경계에서 위젯 상태를 비동기로 구성한다.
+     * 현재 프로세스의 읽기 전용 캐시 경계와 표시 설정 저장소에서 위젯 상태를 비동기로 구성한다.
      *
-     * 인증이 확인되지 않으면 Room 조회를 수행하지 않고 `LoginRequired`를 반환한다.
+     * 인증이 확인되지 않으면 Room 조회를 수행하지 않고 설정값과 무관하게 `LoginRequired`를 반환한다.
      */
     suspend fun loadWidgetUiState(context: Context): WidgetUiState {
         val reader = readerProvider(context)
             ?: return WidgetUiState.ReadFailed(kind = WidgetReadFailureKind.STORAGE_ERROR)
 
-        return try {
-            val result = reader.readCurrentScope()
-            WidgetUiStateMapper.map(result)
+        val result = try {
+            reader.readCurrentScope()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            WidgetUiState.ReadFailed(kind = WidgetReadFailureKind.STORAGE_ERROR)
+            return WidgetUiState.ReadFailed(kind = WidgetReadFailureKind.STORAGE_ERROR)
+        }
+
+        if (result is WidgetCacheReadResult.Unauthenticated) {
+            return WidgetUiState.LoginRequired
+        }
+
+        val settingsSnapshot = loadDisplaySettingsSafely(context)
+        return WidgetUiStateMapper.map(
+            result = result,
+            settingsSnapshot = settingsSnapshot
+        )
+    }
+
+    private suspend fun loadDisplaySettingsSafely(context: Context): WidgetDisplaySettingsSnapshot {
+        val repository = settingsProvider(context)
+            ?: return WidgetDisplaySettingsSnapshot(
+                settings = WidgetDisplaySettings.DEFAULT,
+                readError = WidgetSettingsReadError.READ_FAILED
+            )
+
+        return try {
+            repository.readSettings()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            WidgetDisplaySettingsSnapshot(
+                settings = WidgetDisplaySettings.DEFAULT,
+                readError = WidgetSettingsReadError.READ_FAILED
+            )
         }
     }
 }
@@ -131,9 +165,22 @@ fun SsuScheduleWidgetContent(state: WidgetUiState) {
             ),
             maxLines = 3
         )
+        val displaySettingsSummary = state.displaySettingsSummaryText
+        if (displaySettingsSummary != null) {
+            Spacer(modifier = GlanceModifier.height(6.dp))
+            Text(
+                text = displaySettingsSummary,
+                modifier = GlanceModifier.fillMaxWidth(),
+                style = TextStyle(
+                    color = GlanceTheme.colors.secondary,
+                    fontSize = 11.sp
+                ),
+                maxLines = 1
+            )
+        }
         val footer = state.footerText
         if (footer != null) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(6.dp))
             Text(
                 text = footer,
                 modifier = GlanceModifier.fillMaxWidth(),
@@ -150,6 +197,11 @@ fun SsuScheduleWidgetContent(state: WidgetUiState) {
 private fun resolveDefaultReader(context: Context): WidgetCacheReader? {
     val provider = context.applicationContext as? WidgetDependencyProvider ?: return null
     return provider.widgetCacheReader
+}
+
+private fun resolveDefaultSettingsRepository(context: Context): WidgetSettingsRepository? {
+    val provider = context.applicationContext as? WidgetDependencyProvider ?: return null
+    return provider.widgetSettingsRepository
 }
 
 private const val WIDGET_HEADER_TITLE = "숭실 학습 일정"

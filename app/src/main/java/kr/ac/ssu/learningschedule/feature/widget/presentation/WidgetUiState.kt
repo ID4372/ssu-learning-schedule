@@ -1,15 +1,20 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
+
 /**
- * M4.1 기본 위젯 화면 상태.
+ * M4.1~M4.2 기본 위젯 화면 상태.
  *
- * M4.1 단계에서는 실제 개인 수업명·강의실·과제 제목을 화면에 노출하지 않고,
- * 인증·학기·캐시 준비 상태와 안전한 안내 문구만 표현한다.
- * 전체 현재·다음 수업 및 7일 이내 마감 요약 UI는 M4.3에서 확장한다.
+ * 현재 단계에서는 실제 개인 수업명·강의실·과제 제목을 화면에 노출하지 않고,
+ * 인증·학기·캐시 준비 상태와 비민감 표시 설정 상태만 표현한다.
+ * 전체 현재·다음 수업 및 7일 이내 마감 요약과 항목별 표시·숨김은 M4.3에서 구현한다.
  */
 sealed interface WidgetUiState {
     val statusHeadline: String
     val guidanceText: String
+    val displaySettingsSummaryText: String?
+        get() = null
     val footerText: String?
         get() = null
 
@@ -27,7 +32,9 @@ sealed interface WidgetUiState {
 
     data class NoData(
         val isSyncedEmpty: Boolean,
-        val lastSyncedText: String? = null
+        val lastSyncedText: String? = null,
+        val displaySettings: WidgetDisplaySettings = WidgetDisplaySettings.DEFAULT,
+        val settingsReadError: WidgetSettingsReadError? = null
     ) : WidgetUiState {
         override val statusHeadline: String =
             if (isSyncedEmpty) "표시할 일정 없음" else "조회된 데이터 없음"
@@ -37,6 +44,10 @@ sealed interface WidgetUiState {
             } else {
                 "아직 저장된 일정이 없어요. 앱에서 일정을 새로고침해 주세요."
             }
+        override val displaySettingsSummaryText: String = buildDisplaySettingsSummary(
+            settings = displaySettings,
+            readError = settingsReadError
+        )
         override val footerText: String? = lastSyncedText?.let { text -> "마지막 갱신 $text" }
     }
 
@@ -64,7 +75,9 @@ sealed interface WidgetUiState {
         val timetableSessionCount: Int,
         val learningItemCount: Int,
         val hasSyncWarning: Boolean,
-        val lastSyncedText: String? = null
+        val lastSyncedText: String? = null,
+        val displaySettings: WidgetDisplaySettings = WidgetDisplaySettings.DEFAULT,
+        val settingsReadError: WidgetSettingsReadError? = null
     ) : WidgetUiState {
         override val statusHeadline: String =
             if (hasSyncWarning) "일부 정보 갱신 실패" else "일정 캐시 준비됨"
@@ -73,6 +86,10 @@ sealed interface WidgetUiState {
             hasLearningCache = hasLearningCache,
             timetableSessionCount = timetableSessionCount,
             learningItemCount = learningItemCount
+        )
+        override val displaySettingsSummaryText: String = buildDisplaySettingsSummary(
+            settings = displaySettings,
+            readError = settingsReadError
         )
         override val footerText: String? = lastSyncedText?.let { text -> "마지막 갱신 $text" }
 
@@ -104,4 +121,23 @@ private fun buildReadinessGuidance(
         return "선택한 학기의 저장된 일정 캐시에 접근할 수 있어요."
     }
     return "${parts.joinToString(" · ")} 캐시 확인됨"
+}
+
+private fun buildDisplaySettingsSummary(
+    settings: WidgetDisplaySettings,
+    readError: WidgetSettingsReadError?
+): String {
+    val categories = mutableListOf<String>()
+    if (settings.showClasses) {
+        categories.add("수업")
+    }
+    if (settings.showLearning) {
+        categories.add("학습")
+    }
+    val base = "표시 항목: ${categories.joinToString(" · ")}"
+    return when (readError) {
+        WidgetSettingsReadError.CORRUPTED_RECOVERED -> "$base (설정 복구)"
+        WidgetSettingsReadError.READ_FAILED -> "$base (기본값)"
+        null -> base
+    }
 }
