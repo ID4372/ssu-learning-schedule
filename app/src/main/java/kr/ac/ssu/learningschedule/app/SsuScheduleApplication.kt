@@ -3,6 +3,7 @@ package kr.ac.ssu.learningschedule.app
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
@@ -39,6 +40,7 @@ import kr.ac.ssu.learningschedule.feature.widget.data.LearningCacheReadOnlyAdapt
 import kr.ac.ssu.learningschedule.feature.widget.data.RoomWidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.data.TimetableCacheReadOnlyAdapter
 import kr.ac.ssu.learningschedule.feature.widget.data.repository.WidgetSettingsRepositoryImpl
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkRequest
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefreshReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefreshRequester
@@ -46,6 +48,7 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSetting
 import kr.ac.ssu.learningschedule.feature.widget.domain.usecase.SaveWidgetDisplaySettingsUseCase
 import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
 import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidgetReceiver
+import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetActionFactory
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetDependencyProvider
 import kr.ac.ssu.learningschedule.feature.widget.worker.WorkManagerWidgetPeriodicScheduler
 
@@ -161,6 +164,14 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     val semesterRepository: SemesterRepositoryImpl by lazy {
         SemesterRepositoryImpl(
             authRepository, lmsSource, DataStoreSelectedSemesterStore(selectedSemesterDataStore), applicationScope
+        )
+    }
+
+    override fun createWidgetDeepLinkIntent(request: WidgetDeepLinkRequest): Intent {
+        return WidgetActionFactory.createLaunchIntent(
+            context = this,
+            targetActivity = MainActivity::class.java,
+            request = request
         )
     }
 

@@ -2,12 +2,16 @@ package kr.ac.ssu.learningschedule.feature.widget.domain.usecase
 
 import java.time.Duration
 import java.time.Instant
+import java.util.IdentityHashMap
+import kr.ac.ssu.learningschedule.core.domain.model.ClassSession
 import kr.ac.ssu.learningschedule.feature.learning.domain.usecase.FilterAndSortLearningItemsUseCase
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableSnapshot
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.GetCurrentClassesUseCase
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.GetNextClassesUseCase
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheFailureReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassSectionSummary
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassTargetRef
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningCacheData
@@ -18,6 +22,7 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSizeTier
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSummary
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheData
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheStatus
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetVerifiedScope
 
 /**
  * 홈 위젯(S09)에 표시할 수업·학습 일정 요약을 조합하는 도메인 유스케이스(모듈 15 / 17).
@@ -52,6 +57,7 @@ class BuildWidgetSummaryUseCase(
                 settingsReadError = settingsSnapshot.readError
             )
             is WidgetCacheReadResult.Available -> buildAvailableSummary(
+                scope = cacheResult.snapshot.scope,
                 timetable = cacheResult.snapshot.timetable,
                 learning = cacheResult.snapshot.learning,
                 settingsSnapshot = settingsSnapshot,
@@ -62,6 +68,7 @@ class BuildWidgetSummaryUseCase(
     }
 
     private fun buildAvailableSummary(
+        scope: WidgetVerifiedScope,
         timetable: WidgetTimetableCacheData,
         learning: WidgetLearningCacheData,
         settingsSnapshot: WidgetDisplaySettingsSnapshot,
@@ -127,7 +134,8 @@ class BuildWidgetSummaryUseCase(
             classSection = classSection,
             learningSection = learningSection,
             hasSyncWarning = hasSyncWarning,
-            lastSucceededAt = latestSucceededAt
+            lastSucceededAt = latestSucceededAt,
+            scope = scope
         )
     }
 
@@ -150,11 +158,9 @@ class BuildWidgetSummaryUseCase(
                         hasSyncWarning = true
                     )
                 } else {
-                    val sessions = cachedSnapshot.observations.map { it.session }
-                    WidgetClassSectionSummary(
-                        availability = WidgetSectionAvailability.AVAILABLE,
-                        currentClasses = getCurrentClasses(sessions, now),
-                        nextClasses = getNextClasses(sessions, now),
+                    summarizeClassSnapshot(
+                        snapshot = cachedSnapshot,
+                        now = now,
                         hasSyncWarning = true,
                         lastSucceededAt = timetable.succeededAt
                     )
@@ -162,16 +168,80 @@ class BuildWidgetSummaryUseCase(
             }
             WidgetTimetableCacheStatus.EMPTY,
             WidgetTimetableCacheStatus.READY -> {
-                val sessions = timetable.snapshot?.observations?.map { it.session } ?: emptyList()
-                WidgetClassSectionSummary(
-                    availability = WidgetSectionAvailability.AVAILABLE,
-                    currentClasses = getCurrentClasses(sessions, now),
-                    nextClasses = getNextClasses(sessions, now),
-                    hasSyncWarning = false,
-                    lastSucceededAt = timetable.succeededAt
+                val cachedSnapshot = timetable.snapshot
+                if (cachedSnapshot == null) {
+                    WidgetClassSectionSummary(
+                        availability = WidgetSectionAvailability.AVAILABLE,
+                        hasSyncWarning = false,
+                        lastSucceededAt = timetable.succeededAt
+                    )
+                } else {
+                    summarizeClassSnapshot(
+                        snapshot = cachedSnapshot,
+                        now = now,
+                        hasSyncWarning = false,
+                        lastSucceededAt = timetable.succeededAt
+                    )
+                }
+            }
+        }
+    }
+
+    private fun summarizeClassSnapshot(
+        snapshot: TimetableSnapshot,
+        now: Instant,
+        hasSyncWarning: Boolean,
+        lastSucceededAt: Instant?
+    ): WidgetClassSectionSummary {
+        val sessions = snapshot.observations.map { observation -> observation.session }
+        val currentClasses = getCurrentClasses(sessions, now)
+        val nextClasses = getNextClasses(sessions, now)
+        val targetMap = buildSessionTargetRefMap(snapshot)
+        return WidgetClassSectionSummary(
+            availability = WidgetSectionAvailability.AVAILABLE,
+            currentClasses = currentClasses,
+            nextClasses = nextClasses,
+            hasSyncWarning = hasSyncWarning,
+            lastSucceededAt = lastSucceededAt,
+            currentTargetRefs = currentClasses.map { session -> targetMap[session] },
+            nextTargetRefs = nextClasses.map { session -> targetMap[session] }
+        )
+    }
+
+    /**
+     * `TimetableSnapshot.storageIdentity`의 불투명 UUID(`snapshotId`, `observationId`)를
+     * 각 `ClassSession` 인스턴스 참조에 매핑한다.
+     *
+     * 식별자 목록이 불완전하거나 동일 인스턴스가 중복 매핑된 경우에는 추측하지 않고 `null`로 둔다.
+     */
+    private fun buildSessionTargetRefMap(
+        snapshot: TimetableSnapshot
+    ): IdentityHashMap<ClassSession, WidgetClassTargetRef?> {
+        val result = IdentityHashMap<ClassSession, WidgetClassTargetRef?>()
+        val identity = snapshot.storageIdentity ?: return result
+        val snapshotId = identity.snapshotId
+        val observationIds = identity.observationIds
+        if (snapshotId.isBlank() ||
+            observationIds.size != snapshot.observations.size ||
+            observationIds.any(String::isBlank) ||
+            observationIds.toSet().size != observationIds.size
+        ) {
+            return result
+        }
+
+        for (index in snapshot.observations.indices) {
+            val session = snapshot.observations[index].session ?: continue
+            if (result.containsKey(session)) {
+                // 동일 인스턴스가 둘 이상의 관찰값에 연결되면 모호하므로 딥링크 대상에서 제외한다.
+                result[session] = null
+            } else {
+                result[session] = WidgetClassTargetRef(
+                    snapshotId = snapshotId,
+                    observationId = observationIds[index]
                 )
             }
         }
+        return result
     }
 
     private fun buildLearningSection(

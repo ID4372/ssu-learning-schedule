@@ -1,5 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassTargetRef
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkScope
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSectionAvailability
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
@@ -76,7 +78,8 @@ sealed interface WidgetUiState {
         val hasSyncWarning: Boolean,
         val lastSyncedText: String? = null,
         val displaySettings: WidgetDisplaySettings = WidgetDisplaySettings.DEFAULT,
-        val settingsReadError: WidgetSettingsReadError? = null
+        val settingsReadError: WidgetSettingsReadError? = null,
+        val deepLinkScope: WidgetDeepLinkScope? = null
     ) : WidgetUiState {
         override val statusHeadline: String = when {
             hasSyncWarning -> "일부 정보 갱신 실패"
@@ -112,7 +115,8 @@ sealed interface WidgetUiState {
 data class WidgetClassItemUi(
     val subjectName: String,
     val timeRangeText: String,
-    val classroom: String
+    val classroom: String,
+    val targetRef: WidgetClassTargetRef? = null
 ) {
     override fun toString(): String = "WidgetClassItemUi(redacted)"
 }
