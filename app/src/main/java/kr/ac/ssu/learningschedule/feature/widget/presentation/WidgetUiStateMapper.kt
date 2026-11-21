@@ -5,18 +5,23 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheFailureReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
 
 /**
- * 읽기 전용 캐시 조회 결과를 M4.1 기본 위젯 상태로 변환한다.
+ * 읽기 전용 캐시 조회 결과와 위젯 표시 설정 스냅샷을 기본 위젯 상태로 변환한다.
  *
  * 원본 마지막 성공 시각(`Instant`)은 항상 한국 표준시(`Asia/Seoul`) 기준으로 포맷하며,
  * 로컬 재평가 시각으로 대체하지 않는다.
+ * 미인증 상태(`Unauthenticated`)에서는 표시 설정 값과 무관하게 `LoginRequired`만 반환한다.
  */
 object WidgetUiStateMapper {
     private val kstZone: ZoneId = ZoneId.of("Asia/Seoul")
     private val kstFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd HH:mm")
 
-    fun map(result: WidgetCacheReadResult): WidgetUiState {
+    fun map(
+        result: WidgetCacheReadResult,
+        settingsSnapshot: WidgetDisplaySettingsSnapshot = WidgetDisplaySettingsSnapshot()
+    ): WidgetUiState {
         return when (result) {
             WidgetCacheReadResult.Unauthenticated -> WidgetUiState.LoginRequired
             WidgetCacheReadResult.SemesterRequired -> WidgetUiState.SemesterRequired
@@ -26,7 +31,9 @@ object WidgetUiStateMapper {
             is WidgetCacheReadResult.ReadFailure -> mapFailure(result.reason)
             is WidgetCacheReadResult.Empty -> WidgetUiState.NoData(
                 isSyncedEmpty = result.isSyncedEmpty,
-                lastSyncedText = formatKstTimestamp(result.lastSucceededAt)
+                lastSyncedText = formatKstTimestamp(result.lastSucceededAt),
+                displaySettings = settingsSnapshot.settings,
+                settingsReadError = settingsSnapshot.readError
             )
             is WidgetCacheReadResult.Available -> {
                 val snapshot = result.snapshot
@@ -36,7 +43,9 @@ object WidgetUiStateMapper {
                     timetableSessionCount = snapshot.timetable.sessionCount,
                     learningItemCount = snapshot.learning.itemCount,
                     hasSyncWarning = snapshot.hasSyncWarning,
-                    lastSyncedText = formatKstTimestamp(snapshot.latestSucceededAt)
+                    lastSyncedText = formatKstTimestamp(snapshot.latestSucceededAt),
+                    displaySettings = settingsSnapshot.settings,
+                    settingsReadError = settingsSnapshot.readError
                 )
             }
         }

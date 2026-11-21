@@ -42,6 +42,13 @@ import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableS
 import kr.ac.ssu.learningschedule.feature.widget.data.LearningCacheReadOnlyAdapter
 import kr.ac.ssu.learningschedule.feature.widget.data.RoomWidgetCacheReader
 import kr.ac.ssu.learningschedule.feature.widget.data.TimetableCacheReadOnlyAdapter
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplayOption
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettingsSnapshot
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsSaveResult
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
+import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
 import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidget
 import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidgetReceiver
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetUiState
@@ -219,6 +226,117 @@ class SsuScheduleWidgetIntegrationTest {
         semesterRepo.mutableState.value = SemesterSelectionState(session = sessionB, selected = term20262)
         val otherUserState = widget.loadWidgetUiState(context) as WidgetUiState.NoData
         assertFalse(otherUserState.isSyncedEmpty)
+    }
+
+    @Test
+    fun widgetReadsDisplaySettingsReflectsUpdatesAndKeepsUnauthenticatedStateIsolated() = runBlocking {
+        val coordinator = SubjectStorageCoordinator(database)
+        val timetableCache = RoomTimetableCache(database, coordinator)
+        val learningCache = RoomLearningCache(database)
+
+        val ownerA = CacheScope.ownerKey("20240001")
+        val syncedAt = Instant.parse("2026-11-21T01:30:00Z")
+        val subject = Subject("운영체제-01")
+        val session = ClassSession(
+            subject = subject,
+            dayOfWeek = DayOfWeek.THURSDAY,
+            classroom = "정보과학관 21301",
+            startTime = LocalTime.of(10, 30),
+            endTime = LocalTime.of(11, 45)
+        )
+        timetableCache.replace(
+            scope = CacheScope(ownerA, 20262, 2026, "2학기", "timetable"),
+            snapshot = TimetableSnapshot(
+                semester = Semester(2026, "2학기", listOf(subject)),
+                observations = listOf(
+                    TimetableObservation(
+                        subject = subject,
+                        name = subject.nameAndSection,
+                        day = DayOfWeek.THURSDAY,
+                        period = "2",
+                        periodTime = "10:30~11:45",
+                        sourceTime = "목 10:30-11:45",
+                        classroom = "정보과학관 21301",
+                        session = session
+                    )
+                )
+            ),
+            attemptedAt = syncedAt,
+            succeededAt = syncedAt
+        )
+
+        val sessionA = AuthSession("20240001", 1L)
+        val term20262 = SemesterOption(20262, "2026-2", semester = Semester(2026, "2학기"))
+        val authRepo = TestAuthRepository(AuthState(AuthStatus.AUTHENTICATED, 1L, sessionA))
+        val semesterRepo = TestSemesterRepository(SemesterSelectionState(session = sessionA, selected = term20262))
+        val reader = RoomWidgetCacheReader(
+            authRepository = authRepo,
+            semesterRepository = semesterRepo,
+            timetableSource = TimetableCacheReadOnlyAdapter(timetableCache),
+            learningSource = LearningCacheReadOnlyAdapter(learningCache)
+        )
+        val settingsRepo = TestWidgetSettingsRepository(
+            WidgetDisplaySettingsSnapshot(
+                settings = WidgetDisplaySettings(showClasses = true, showLearning = false)
+            )
+        )
+        val widget = SsuScheduleWidget(
+            readerProvider = { reader },
+            settingsProvider = { settingsRepo }
+        )
+
+        val classesOnly = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        assertEquals(WidgetDisplaySettings(showClasses = true, showLearning = false), classesOnly.displaySettings)
+        assertEquals("표시 항목: 수업", classesOnly.displaySettingsSummaryText)
+
+        // 설정 변경 후 위젯 재평가 시 변경된 설정이 위젯 상태에 전달된다.
+        settingsRepo.snapshot.value = WidgetDisplaySettingsSnapshot(
+            settings = WidgetDisplaySettings(showClasses = false, showLearning = true)
+        )
+        GlanceWidgetRefreshRequester(context, widget).requestRefresh()
+        val learningOnly = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        assertEquals(WidgetDisplaySettings(showClasses = false, showLearning = true), learningOnly.displaySettings)
+        assertEquals("표시 항목: 학습", learningOnly.displaySettingsSummaryText)
+
+        // 설정 읽기 실패 시 안전한 기본값을 적용하되 오류를 숨기지 않는다.
+        settingsRepo.snapshot.value = WidgetDisplaySettingsSnapshot(
+            settings = WidgetDisplaySettings.DEFAULT,
+            readError = WidgetSettingsReadError.READ_FAILED
+        )
+        val withReadError = widget.loadWidgetUiState(context) as WidgetUiState.CacheAvailable
+        assertEquals(WidgetDisplaySettings.DEFAULT, withReadError.displaySettings)
+        assertEquals(WidgetSettingsReadError.READ_FAILED, withReadError.settingsReadError)
+        assertEquals("표시 항목: 수업 · 학습 (기본값)", withReadError.displaySettingsSummaryText)
+
+        // 로그아웃(미인증) 상태에서는 위젯 설정과 무관하게 LoginRequired만 반환한다.
+        authRepo.mutableState.value = AuthState(status = AuthStatus.SIGNED_OUT, generation = 2L, session = null)
+        assertEquals(WidgetUiState.LoginRequired, widget.loadWidgetUiState(context))
+    }
+
+    private class TestWidgetSettingsRepository(
+        initial: WidgetDisplaySettingsSnapshot
+    ) : WidgetSettingsRepository {
+        val snapshot = MutableStateFlow(initial)
+        override fun observeSettings() = snapshot
+        override suspend fun readSettings(): WidgetDisplaySettingsSnapshot = snapshot.value
+        override suspend fun save(showClasses: Boolean, showLearning: Boolean): WidgetSettingsSaveResult {
+            if (!showClasses && !showLearning) {
+                return WidgetSettingsSaveResult.MinimumOneRequired(snapshot.value.settings)
+            }
+            val next = WidgetDisplaySettings(showClasses, showLearning)
+            snapshot.value = WidgetDisplaySettingsSnapshot(next)
+            return WidgetSettingsSaveResult.Saved(next)
+        }
+
+        override suspend fun setOptionEnabled(
+            option: WidgetDisplayOption,
+            enabled: Boolean
+        ): WidgetSettingsSaveResult {
+            val current = snapshot.value.settings
+            val nextClasses = if (option == WidgetDisplayOption.CLASSES) enabled else current.showClasses
+            val nextLearning = if (option == WidgetDisplayOption.LEARNING) enabled else current.showLearning
+            return save(nextClasses, nextLearning)
+        }
     }
 
     private class TestAuthRepository(initial: AuthState) : AuthRepository {
