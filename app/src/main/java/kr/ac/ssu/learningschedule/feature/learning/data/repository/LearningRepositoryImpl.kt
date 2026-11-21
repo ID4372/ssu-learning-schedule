@@ -36,7 +36,8 @@ class LearningRepositoryImpl(
     scope: CoroutineScope,
     private val timeoutMillis: Long = 300_000,
     private val cache: LearningCache? = null,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val onCacheCommitted: () -> Unit = {}
 ) : LearningRepository {
     private val mutableState = MutableStateFlow(LearningState())
     private val admission = Mutex()
@@ -167,7 +168,8 @@ class LearningRepositoryImpl(
             throw cancelled
         }
         val next = prepared.state
-        semesters.commitIfCurrent(context) {
+        var cacheCommitted = false
+        val committedCurrent = semesters.commitIfCurrent(context) {
             if (!isSelected(context)) return@commitIfCurrent
             if (next.failure == LearningFailure.EXPIRED) {
                 mutableState.value = LearningState()
@@ -187,6 +189,7 @@ class LearningRepositoryImpl(
                                 restored.failure, next.permissionFailedCourses, next.rejectedItems,
                                 next.duplicateItems, succeededAt = restored.succeededAt,
                                 attemptedAt = restored.attemptedAt, courseSucceededAt = restored.courseSucceededAt)
+                            cacheCommitted = query == LearningQuery.TODO
                         }
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -197,6 +200,9 @@ class LearningRepositoryImpl(
                         courseSucceededAt = previous.courseSucceededAt)
                 }
             }
+        }
+        if (committedCurrent && cacheCommitted) {
+            onCacheCommitted()
         }
     }
 

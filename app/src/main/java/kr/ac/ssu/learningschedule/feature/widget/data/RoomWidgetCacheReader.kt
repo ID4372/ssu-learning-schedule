@@ -25,6 +25,7 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadRes
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningCacheData
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetLearningCacheStatus
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetScopeValidation
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheData
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCacheStatus
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetVerifiedScope
@@ -87,6 +88,38 @@ class RoomWidgetCacheReader(
         )
     }
 
+    override fun isScopeStillValid(scope: WidgetVerifiedScope): WidgetScopeValidation {
+        val currentSession = extractVerifiedSession(authRepository.state.value)
+            ?: return WidgetScopeValidation.UNAUTHENTICATED
+
+        if (CacheScope.ownerKey(currentSession.studentNumber) != scope.ownerKey) {
+            return WidgetScopeValidation.UNAUTHENTICATED
+        }
+        if (scope.authGeneration != 0L && currentSession.generation != scope.authGeneration) {
+            return WidgetScopeValidation.UNAUTHENTICATED
+        }
+
+        val currentSemester = semesterRepository.state.value
+        if (currentSemester.failure == SemesterFailure.READ ||
+            currentSemester.isRestoring ||
+            currentSemester.isSaving ||
+            currentSemester.session != currentSession
+        ) {
+            return WidgetScopeValidation.SCOPE_CHANGED
+        }
+
+        val selected = currentSemester.selected ?: return WidgetScopeValidation.SCOPE_CHANGED
+        if (!selected.isSelectable ||
+            selected.lmsTermId != scope.lmsTermId ||
+            currentSemester.selectionGeneration != scope.selectionGeneration ||
+            selected.semester?.academicYear != scope.academicYear ||
+            selected.semester?.term != scope.term
+        ) {
+            return WidgetScopeValidation.SCOPE_CHANGED
+        }
+        return WidgetScopeValidation.VALID
+    }
+
     private fun verifyScopeBeforeRead(): PreCheckOutcome {
         val authState = authRepository.state.value
         val session = extractVerifiedSession(authState)
@@ -116,7 +149,8 @@ class RoomWidgetCacheReader(
             lmsTermId = lmsTermId,
             academicYear = selected.semester?.academicYear,
             term = selected.semester?.term,
-            selectionGeneration = semesterState.selectionGeneration
+            selectionGeneration = semesterState.selectionGeneration,
+            authGeneration = session.generation
         )
         return PreCheckOutcome.Verified(
             scope = verifiedScope,
