@@ -25,12 +25,18 @@ import kr.ac.ssu.learningschedule.feature.account.data.integration.LmsAuthDataSo
 import kr.ac.ssu.learningschedule.feature.account.data.repository.AuthRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.account.data.repository.SemesterRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthRepository
+import kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.LmsTimetableRemoteDataSource
 import kr.ac.ssu.learningschedule.feature.timetable.data.repository.TimetableRepositoryImpl
+import kr.ac.ssu.learningschedule.feature.widget.data.LearningCacheReadOnlyAdapter
+import kr.ac.ssu.learningschedule.feature.widget.data.RoomWidgetCacheReader
+import kr.ac.ssu.learningschedule.feature.widget.data.TimetableCacheReadOnlyAdapter
+import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
+import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetDependencyProvider
 
 private val Application.selectedSemesterDataStore by preferencesDataStore(name = "selected_semester")
 
-class SsuScheduleApplication : Application() {
+class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lmsGateway by lazy {
         DefaultLmsGateway(applicationScope)
@@ -43,11 +49,13 @@ class SsuScheduleApplication : Application() {
         NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))
     }
     private val subjectStorage by lazy { SubjectStorageCoordinator(database) }
+    private val timetableCache by lazy { RoomTimetableCache(database, subjectStorage) }
+    private val learningCache by lazy { RoomLearningCache(database) }
     val timetableRepository by lazy {
         TimetableRepositoryImpl(
             authRepository, semesterRepository,
             LmsTimetableRemoteDataSource(lmsGateway, ::isNetworkAvailable),
-            applicationScope, cache = RoomTimetableCache(database, subjectStorage)
+            applicationScope, cache = timetableCache
         )
     }
     private val lmsSource by lazy { LmsAuthDataSource(::isNetworkAvailable, lmsGateway) }
@@ -56,7 +64,15 @@ class SsuScheduleApplication : Application() {
             authRepository, semesterRepository,
             kr.ac.ssu.learningschedule.feature.learning.data.remote.LmsLearningRemoteDataSource(
                 lmsGateway, ::isNetworkAvailable),
-            applicationScope, cache = kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache(database)
+            applicationScope, cache = learningCache
+        )
+    }
+    override val widgetCacheReader: WidgetCacheReader by lazy {
+        RoomWidgetCacheReader(
+            authRepository = authRepository,
+            semesterRepository = semesterRepository,
+            timetableSource = TimetableCacheReadOnlyAdapter(timetableCache),
+            learningSource = LearningCacheReadOnlyAdapter(learningCache)
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.
