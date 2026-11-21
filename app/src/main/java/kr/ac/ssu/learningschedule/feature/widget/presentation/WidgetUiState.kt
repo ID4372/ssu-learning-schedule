@@ -1,14 +1,14 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSectionAvailability
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSettingsReadError
+import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetSizeTier
 
 /**
- * M4.1~M4.2 기본 위젯 화면 상태.
+ * S09 홈 화면 위젯의 화면 상태(M4.3).
  *
- * 현재 단계에서는 실제 개인 수업명·강의실·과제 제목을 화면에 노출하지 않고,
- * 인증·학기·캐시 준비 상태와 비민감 표시 설정 상태만 표현한다.
- * 전체 현재·다음 수업 및 7일 이내 마감 요약과 항목별 표시·숨김은 M4.3에서 구현한다.
+ * 인증·학기·오류·빈 상태와 실제 현재·다음 수업 및 7일(168시간) 이내 마감 임박 학습 요약을 표현한다.
  */
 sealed interface WidgetUiState {
     val statusHeadline: String
@@ -69,58 +69,107 @@ sealed interface WidgetUiState {
         }
     }
 
-    data class CacheAvailable(
-        val hasTimetableCache: Boolean,
-        val hasLearningCache: Boolean,
-        val timetableSessionCount: Int,
-        val learningItemCount: Int,
+    data class Summary(
+        val sizeTier: WidgetSizeTier,
+        val classSection: WidgetClassSectionUi?,
+        val learningSection: WidgetLearningSectionUi?,
         val hasSyncWarning: Boolean,
         val lastSyncedText: String? = null,
         val displaySettings: WidgetDisplaySettings = WidgetDisplaySettings.DEFAULT,
         val settingsReadError: WidgetSettingsReadError? = null
     ) : WidgetUiState {
-        override val statusHeadline: String =
-            if (hasSyncWarning) "일부 정보 갱신 실패" else "일정 캐시 준비됨"
-        override val guidanceText: String = buildReadinessGuidance(
-            hasTimetableCache = hasTimetableCache,
-            hasLearningCache = hasLearningCache,
-            timetableSessionCount = timetableSessionCount,
-            learningItemCount = learningItemCount
-        )
+        override val statusHeadline: String = when {
+            hasSyncWarning -> "일부 정보 갱신 실패"
+            displaySettings.showClasses && displaySettings.showLearning -> "오늘 수업 · 마감 임박"
+            displaySettings.showClasses -> "오늘 수업"
+            else -> "마감 임박 학습"
+        }
+
+        override val guidanceText: String = when {
+            hasSyncWarning -> "일부 범위의 최신 조회에 실패해 저장된 이전 일정을 표시하고 있어요."
+            else -> buildDisplaySettingsSummary(displaySettings, settingsReadError)
+        }
+
         override val displaySettingsSummaryText: String = buildDisplaySettingsSummary(
             settings = displaySettings,
             readError = settingsReadError
         )
+
         override val footerText: String? = lastSyncedText?.let { text -> "마지막 갱신 $text" }
 
         override fun toString(): String =
-            "CacheAvailable(hasTimetableCache=$hasTimetableCache, hasLearningCache=$hasLearningCache, redacted)"
+            "Summary(sizeTier=$sizeTier, hasClassSection=${classSection != null}, hasLearningSection=${learningSection != null}, hasSyncWarning=$hasSyncWarning, redacted)"
     }
+}
+
+data class WidgetClassItemUi(
+    val subjectName: String,
+    val timeRangeText: String,
+    val classroom: String
+) {
+    override fun toString(): String = "WidgetClassItemUi(redacted)"
+}
+
+data class WidgetClassSectionUi(
+    val availability: WidgetSectionAvailability,
+    val currentClasses: List<WidgetClassItemUi> = emptyList(),
+    val nextClasses: List<WidgetClassItemUi> = emptyList(),
+    val hasCurrentConflict: Boolean = false,
+    val hasNextConflict: Boolean = false,
+    val unavailableMessage: String? = null
+) {
+    val hasConflict: Boolean
+        get() = hasCurrentConflict || hasNextConflict
+
+    val currentConflictText: String?
+        get() = if (hasCurrentConflict) "시간표 충돌 · 동시 수업 ${currentClasses.size}건" else null
+
+    val nextConflictText: String?
+        get() = if (hasNextConflict) "시간표 충돌 · 동시 시작 ${nextClasses.size}건" else null
+
+    override fun toString(): String =
+        "WidgetClassSectionUi(availability=$availability, currentCount=${currentClasses.size}, nextCount=${nextClasses.size}, redacted)"
+}
+
+/**
+ * 위젯 학습 항목 1건의 표시 모델.
+ *
+ * `courseId`·`sourceKey`는 M4.5 S06 상세 딥링크 연결 준비를 위해 유지하며,
+ * 로그 문자열에는 노출하지 않는다.
+ */
+data class WidgetLearningItemUi(
+    val courseId: Int,
+    val sourceKey: String?,
+    val title: String,
+    val subjectName: String,
+    val typeLabel: String,
+    val dueAtText: String
+) {
+    override fun toString(): String = "WidgetLearningItemUi(redacted)"
+}
+
+data class WidgetLearningSectionUi(
+    val availability: WidgetSectionAvailability,
+    val items: List<WidgetLearningItemUi> = emptyList(),
+    val totalImminentCount: Int = 0,
+    val hiddenCount: Int = 0,
+    val hasSyncWarning: Boolean = false,
+    val unavailableMessage: String? = null
+) {
+    val hiddenCountText: String?
+        get() = if (hiddenCount > 0) "그 외 ${hiddenCount}개" else null
+
+    val hasMoreItems: Boolean
+        get() = hiddenCount > 0
+
+    override fun toString(): String =
+        "WidgetLearningSectionUi(availability=$availability, visibleCount=${items.size}, hiddenCount=$hiddenCount, redacted)"
 }
 
 enum class WidgetReadFailureKind {
     SCOPE_MISMATCH,
     SYNC_FAILED_NO_CACHE,
     STORAGE_ERROR
-}
-
-private fun buildReadinessGuidance(
-    hasTimetableCache: Boolean,
-    hasLearningCache: Boolean,
-    timetableSessionCount: Int,
-    learningItemCount: Int
-): String {
-    val parts = mutableListOf<String>()
-    if (hasTimetableCache) {
-        parts.add("수업 일정 ${timetableSessionCount}건")
-    }
-    if (hasLearningCache) {
-        parts.add("학습 항목 ${learningItemCount}건")
-    }
-    if (parts.isEmpty()) {
-        return "선택한 학기의 저장된 일정 캐시에 접근할 수 있어요."
-    }
-    return "${parts.joinToString(" · ")} 캐시 확인됨"
 }
 
 private fun buildDisplaySettingsSummary(
