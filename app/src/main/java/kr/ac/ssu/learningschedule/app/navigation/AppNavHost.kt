@@ -53,12 +53,13 @@ internal fun AppNavHost(
     loginViewModel: LoginViewModel = appLoginViewModel(),
     semesterViewModel: SemesterSelectionViewModel? = null,
     timetableViewModel: kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel? = null,
-    noticeRepository: kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository? = null
+    noticeRepository: kr.ac.ssu.learningschedule.feature.notice.domain.repository.NoticeRepository? = null,
+    learningViewModel: kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel? = null
 ) {
     val uiState by loginViewModel.uiState.collectAsStateWithLifecycle()
     if (uiState.isAuthenticated) {
         AuthenticatedNavHost(semesterViewModel ?: appSemesterViewModel(), loginViewModel::logout, timetableViewModel,
-            noticeRepository = noticeRepository)
+            noticeRepository = noticeRepository, learningViewModel = learningViewModel)
     } else {
         PreviewNavHost(navController, isPreviewEnabled, uiState, loginViewModel)
     }

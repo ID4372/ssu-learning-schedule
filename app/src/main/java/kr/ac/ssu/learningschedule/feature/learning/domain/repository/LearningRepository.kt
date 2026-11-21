@@ -34,7 +34,9 @@ class LearningState(
     val videoCoverageVerified: Boolean = false,
     val succeededAt: Long? = null,
     val attemptedAt: Long? = null,
-    val courseSucceededAt: Map<Int, Long?> = emptyMap()
+    val courseSucceededAt: Map<Int, Long?> = emptyMap(),
+    /** Presentation provenance only; not persisted as a new business or cache policy. */
+    val isFromCache: Boolean = false
 ) {
     override fun toString(): String = "LearningState(status=$status, redacted)"
 }
