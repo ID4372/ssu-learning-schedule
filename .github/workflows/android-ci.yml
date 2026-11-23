@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - main
+      - ID4372/m5-ui-polish
   pull_request:
     branches:
       - main
+      - ID4372/m5-ui-polish
   workflow_dispatch:
 
 permissions:
