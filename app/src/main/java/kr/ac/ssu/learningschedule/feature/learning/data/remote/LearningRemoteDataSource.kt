@@ -12,13 +12,14 @@ import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningQue
 /** Keep distinct deadline candidates until M2.3 verifies their meaning. Never log DTOs. */
 class LearningDeadlines(
     val dueDate: String?, val dueAt: String?, val submissionDeadline: String?,
-    val lateAt: String?, val lockAt: String?
+    val lateAt: String?, val lockAt: String?, val unlockAt: String? = null
 ) {
     override fun toString(): String = "LearningDeadlines(redacted)"
 }
 class RemoteLearningItem(
     val type: String, val assignmentId: Int?, val componentId: Int?, val moduleItemId: Int?,
-    val title: String, val url: String?, val deadlines: LearningDeadlines
+    val title: String, val url: String?, val deadlines: LearningDeadlines,
+    val description: String? = null
 ) {
     override fun toString(): String = "RemoteLearningItem(redacted)"
 }
@@ -72,7 +73,8 @@ class LmsLearningRemoteDataSource(
                     RemoteLearningItem(item.component_type, item.assignment_id, item.component_id,
                         item.moduleItemId, item.title, item.url,
                         LearningDeadlines(item.due_date, item.due_at, item.submission_deadline,
-                            item.late_at, item.lock_at))
+                            item.late_at, item.lock_at, item.unlock_at),
+                        description = item.description)
                 })
         })
     }

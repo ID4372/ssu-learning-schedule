@@ -2,6 +2,9 @@ package kr.ac.ssu.learningschedule.feature.learning
 
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.viewModelScope
@@ -150,7 +153,7 @@ class LearningNavigationUiTest {
         click("학습 항목 상세 보기", true)
         compose.onNodeWithTag("learning_detail").assertExists()
         compose.onNodeWithText("합성 상세 과제").assertIsDisplayed()
-        compose.onNodeWithText("LMS 항목 바로가기").assertIsNotEnabled()
+        compose.onNodeWithText("LMS에서 항목 열기").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("LMS 항목 주소가 없어 연결할 수 없습니다.").assertExists()
         click("뒤로")
         compose.onNodeWithTag("learning_list").assertExists()
@@ -176,7 +179,7 @@ class LearningNavigationUiTest {
         compose.onNodeWithText("이전 상세 과제").assertIsDisplayed()
         compose.runOnIdle { runBlocking { semesters.repository.select(b) } }
         compose.onNodeWithText("이전 상세 과제").assertDoesNotExist()
-        compose.onNodeWithText("LMS 항목 바로가기").assertDoesNotExist()
+        compose.onNodeWithText("LMS에서 항목 열기").assertDoesNotExist()
         compose.runOnIdle { auth.logout() }
         compose.onNodeWithTag("learning_detail").assertDoesNotExist()
     }
@@ -202,7 +205,7 @@ class LearningNavigationUiTest {
         compose.setContent { SsuScheduleTheme {
             LearningDetailScreen(detail, token, onList = {}, launchLink = { attempts++; false })
         } }
-        click("LMS 항목 바로가기", true)
+        click("LMS에서 항목 열기", true)
         compose.onNodeWithTag("learning_detail").assertExists()
         compose.onNodeWithText("외부 브라우저를 열 수 없습니다. 설치된 브라우저를 확인한 뒤 다시 시도해 주세요.").assertExists()
         compose.onNodeWithText("마감일 정보 없음").assertExists()
@@ -305,7 +308,7 @@ class LearningNavigationUiTest {
                 ExternalLinkLauncher { intent -> intents.add(intent) }.open(url)
             })
         } }
-        click("LMS 항목 바로가기", true)
+        click("LMS에서 항목 열기", true)
         compose.runOnIdle {
             val intent = intents.single()
             assertEquals(Intent.ACTION_VIEW, intent.action)
@@ -321,9 +324,72 @@ class LearningNavigationUiTest {
             compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { callbacks.size == before + 1 }
             compose.runOnIdle { callbacks.last().second(resultWithUrl(url)) }
             compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { model.currentState().snapshot.status == LearningStatus.READY }
-            compose.onNodeWithText("LMS 항목 바로가기").assertIsNotEnabled()
+            compose.onNodeWithText("LMS에서 항목 열기").performScrollTo().assertIsNotEnabled()
             compose.onNodeWithText("합성 URL 과제").assertExists()
             compose.runOnIdle { assertEquals(1, intents.size) }
         }
+    }
+
+    @Test fun detailRendersSanitizedHtmlDescriptionPeriodBoundsAndSupportsDarkLargeFont() {
+        compose.runOnIdle { auth.login("synthetic-A", "synthetic") }
+        compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { semesters.callback != null }
+        compose.runOnIdle {
+            semesters.callback!!(SemesterListResult(listOf(a)))
+            runBlocking { semesters.repository.select(a) }
+        }
+        compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { callbacks.isNotEmpty() }
+        val html = """
+            <p>요구사항 기반 아키텍처 설계 안내문입니다.</p>
+            <script>alert('xss')</script>
+            <ul><li>모듈별 아키텍처</li><li><a href="javascript:alert(1)">차단 링크</a></li></ul>
+        """.trimIndent()
+        compose.runOnIdle {
+            callbacks[0].second(
+                LearningRemoteResult(
+                    listOf(
+                        RemoteLearningCourse(
+                            10, 11, "소프트웨어공학", false,
+                            listOf(
+                                RemoteLearningItem(
+                                    type = "assignment",
+                                    assignmentId = 7,
+                                    componentId = null,
+                                    moduleItemId = null,
+                                    title = "과제 5. 아키텍처 설계",
+                                    url = "https://canvas.ssu.ac.kr/courses/10/assignments/7",
+                                    deadlines = LearningDeadlines(
+                                        dueDate = "2026-11-15T14:59:00Z",
+                                        dueAt = "2026-11-15T14:59:00Z",
+                                        submissionDeadline = null,
+                                        lateAt = "2026-11-18T14:59:00Z",
+                                        lockAt = "2026-11-21T14:59:00Z",
+                                        unlockAt = "2026-11-02T15:00:00Z"
+                                    ),
+                                    description = html
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        }
+        compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { model.currentState().snapshot.entries.isNotEmpty() }
+        var token: String? = null
+        compose.runOnIdle { token = detail.select(model.currentState().snapshot.entries.single(), LearningOrigin.LEARNING) }
+        compose.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                SsuScheduleTheme(darkTheme = true) {
+                    LearningDetailScreen(detail, token, onList = {}, launchLink = { true })
+                }
+            }
+        }
+        compose.onNodeWithText("과제 5. 아키텍처 설계").assertIsDisplayed()
+        compose.onNodeWithText("23:59 KST").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("11/21 23:59 이후 잠김 (KST)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("요구사항 기반 아키텍처 설계 안내문입니다.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("모듈별 아키텍처").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("alert('xss')").assertDoesNotExist()
+        compose.onNodeWithText("LMS에서 항목 열기").performScrollTo().assertIsEnabled()
     }
 }
