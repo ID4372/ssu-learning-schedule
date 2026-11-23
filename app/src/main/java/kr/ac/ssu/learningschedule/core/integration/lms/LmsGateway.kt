@@ -74,7 +74,8 @@ class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
                 try { awaitCallback<LmsTimetableResult> { LmsApi.getTimetable(year, term, it) } }
                 catch (e: Exception) { LmsTimetableResult(success = false, errorMessage = safeError(e)) }
             }
-            completion(result)
+            completion(if (epoch == boundary.snapshot() && isAuthorized()) result
+                else LmsTimetableResult(success = false))
         }
     }
 

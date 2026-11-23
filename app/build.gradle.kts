@@ -58,7 +58,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.4")
     androidTestImplementation("androidx.room:room-testing:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
-    implementation("io.github.chlwhdtn03:lms:1.6.13")
+    // Patched local module based on Apache-2.0 io.github.chlwhdtn03:lms:1.6.13 (fixes timetable day parser D1-D4 & R3).
+    implementation(project(":lms-api"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")

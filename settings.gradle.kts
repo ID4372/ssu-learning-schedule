@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SsuLearningSchedule"
-include(":app")
+include(":app", ":lms-api")
+project(":lms-api").projectDir = file("third_party/lms-api")

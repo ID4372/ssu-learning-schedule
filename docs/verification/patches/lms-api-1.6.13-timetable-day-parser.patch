@@ -1,22 +1,22 @@
-# Upstream Patch Candidate for io.github.chlwhdtn03:lms:1.6.13
+# Upstream Patch for io.github.chlwhdtn03:lms:1.6.13 (applied in third_party/lms-api)
 # Upstream Repository: https://github.com/chlwhdtn03/LMS-API (tag 1.6.13, commit 3e8b98685322ba03fc5c32693e8745cef8af6ff9)
 # Upstream License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt)
-# Scope: Fixes D1 (MONDAY fallback), D2 (empty-string fromKoreanName), D3 (indexOf(headerTag) & table/header slicing), D4 (explicit TimetableParseException with reason/columnIndex/rawHeader).
+# Scope: Fixes D1 (MONDAY fallback), D2 (empty/partial/multi-day fromKoreanName), D3 (indexOf(headerTag) & table/header slicing), D4 (explicit TimetableParseException with reason/columnIndex/rawHeader), R3 (preserve rows with missing/blank cc="0" period cell without guessing period text).
 diff --git a/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt b/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
-index 5a82a2b..dc85f24 100644
+index 5a82a2b..3229636 100644
 --- a/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
 +++ b/library/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
-@@ -15,15 +15,30 @@ enum class DayOfWeek(val koreanName: String) {
+@@ -15,15 +15,29 @@ enum class DayOfWeek(val koreanName: String) {
      companion object {
          fun fromKoreanName(name: String): DayOfWeek? {
              val cleanName = name.trim()
+-            return entries.firstOrNull {
 +            if (cleanName.isEmpty()) return null
-             return entries.firstOrNull {
++            return entries.singleOrNull {
                  it.koreanName == cleanName ||
 -                it.koreanName.startsWith(cleanName) ||
 -                cleanName.startsWith(it.koreanName)
-+                    it.koreanName.substring(0, 1) == cleanName ||
-+                    cleanName.startsWith(it.koreanName)
++                    it.koreanName.substring(0, 1) == cleanName
              }
          }
      }
@@ -96,7 +96,22 @@ index b826d00..02c8a9a 100644
 
          val bodyStart = tableContent.indexOf("<tbody", ignoreCase = true)
          val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent
-@@ -171,9 +140,10 @@ internal class TimetableService(
+@@ -146,12 +115,11 @@ internal class TimetableService(
+             val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).toList()
+             if (rowCells.isEmpty()) continue
+
+-            val periodCell = rowCells.firstOrNull { it.groupValues[1] == "0" } ?: continue
+-            val periodText = periodCell.groupValues[2].stripHtmlTags()
+-            if (periodText.isBlank()) continue
+-            val periodParts = periodText.split("\n")
++            val periodText = rowCells.firstOrNull { it.groupValues[1] == "0" }
++                ?.groupValues?.get(2)?.stripHtmlTags().orEmpty()
++            val periodParts = if (periodText.isBlank()) emptyList() else periodText.split("\n")
+             val periodName = periodParts.getOrNull(0).orEmpty()
+             val periodTime = periodParts.getOrNull(1).orEmpty()
+
+             for (cellMatch in rowCells) {
+@@ -171,9 +139,10 @@ internal class TimetableService(
                  val subject = lines.getOrNull(0).orEmpty()
                  if (subject.isBlank()) continue
 
