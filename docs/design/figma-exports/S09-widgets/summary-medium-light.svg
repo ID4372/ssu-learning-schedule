@@ -1,0 +1,50 @@
+<svg width="220" height="170" viewBox="0 0 220 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_85_125)">
+<rect x="0.5" y="0.5" width="219" height="169" rx="15.5" fill="white"/>
+<rect x="0.5" y="0.5" width="219" height="169" rx="15.5" stroke="#DAE3E6"/>
+<g clip-path="url(#clip1_85_125)">
+<text fill="#006874" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="11" font-weight="bold" letter-spacing="0em"><tspan x="12" y="21.9">&#xc22d;&#xc2e4; &#xd559;&#xc2b5; &#xc77c;&#xc815;</tspan></text>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="176" y="21.1">11/23 &#xc6d4;</tspan></text>
+</g>
+<rect x="12" y="30" width="198" height="75" rx="9" fill="#D4F3F5"/>
+<g clip-path="url(#clip2_85_125)">
+<text fill="#182124" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="11" font-weight="bold" letter-spacing="0em"><tspan x="17" y="47.9">&#xd604;&#xc7ac; &#xb7; &#xcef4;&#xd4e8;&#xd130;&#xbe44;&#xc804;</tspan></text>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="181" y="47.1">302&#xd638;</tspan></text>
+</g>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="17" y="62.1">13:30&#x2013;14:45</tspan></text>
+<g clip-path="url(#clip3_85_125)">
+<text fill="#182124" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="11" font-weight="bold" letter-spacing="0em"><tspan x="17" y="81.9">&#xb2e4;&#xc74c; &#xb7; &#xc18c;&#xd504;&#xd2b8;&#xc6e8;&#xc5b4;&#xacf5;&#xd559;</tspan></text>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="181" y="81.1">301&#xd638;</tspan></text>
+</g>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="17" y="96.1">15:00&#x2013;16:15</tspan></text>
+<g clip-path="url(#clip4_85_125)">
+<g clip-path="url(#clip5_85_125)">
+<text fill="#182124" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="10" font-weight="bold" letter-spacing="0em"><tspan x="12" y="121">&#xb9c8;&#xac10; &#xb7; HCI &#xbcf4;&#xace0;&#xc11c;</tspan></text>
+<text fill="#875400" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" font-weight="500" letter-spacing="0em"><tspan x="195" y="120.1">D-2</tspan></text>
+</g>
+<rect x="12" y="127" width="198" height="7" rx="3.5" fill="#E9EFF1"/>
+<rect x="12" y="127" width="56.5714" height="7" rx="3.5" fill="#CB8500"/>
+</g>
+<text fill="#46565C" style="white-space: pre" xml:space="preserve" font-family="Noto Sans KR" font-size="9" letter-spacing="0em"><tspan x="12" y="149.1">&#xc6d0;&#xbcf8; &#xac31;&#xc2e0; 13:40</tspan></text>
+</g>
+<defs>
+<clipPath id="clip0_85_125">
+<rect width="220" height="170" fill="white"/>
+</clipPath>
+<clipPath id="clip1_85_125">
+<rect width="198" height="13" fill="white" transform="translate(12 11)"/>
+</clipPath>
+<clipPath id="clip2_85_125">
+<rect width="188" height="13" fill="white" transform="translate(17 37)"/>
+</clipPath>
+<clipPath id="clip3_85_125">
+<rect width="188" height="13" fill="white" transform="translate(17 71)"/>
+</clipPath>
+<clipPath id="clip4_85_125">
+<rect width="198" height="23" fill="white" transform="translate(12 111)"/>
+</clipPath>
+<clipPath id="clip5_85_125">
+<rect width="198" height="12" fill="white" transform="translate(12 111)"/>
+</clipPath>
+</defs>
+</svg>

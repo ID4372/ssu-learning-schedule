@@ -16,6 +16,7 @@
 ## UI/UX 최종 확정 디자인 (2026-11-23)
 
 - [S01~S09 V3·V3.1 최종 확정 및 Android 구현 인계](docs/design/UI_UX_V3_최종확정_구현인계_2026-11-23.md) — 화면별 Figma 링크, 디자인 규칙, S08 설정, S09 요약·시간표 위젯, 미구현 항목 및 검증 과제
+- [Figma 화면 PNG·SVG 전체 48파일](docs/design/figma-exports/README.md) — 확정 시안 24종, 화면별 Light/Dark 및 요약·주간 시간표 위젯
 - [Figma 전체 원본](https://www.figma.com/design/79rhrYhE0lCgZQRw2HJGi4) · [S09 주간 시간표 위젯 Light/Dark](https://www.figma.com/design/79rhrYhE0lCgZQRw2HJGi4?node-id=94-307)
 - [기존 UI 개선 구현 기록](docs/design/UI_디자인_개선_2단계_구현_결과.md) — 공통 디자인 시스템 및 S02 일부 구현·테스트 결과
 
