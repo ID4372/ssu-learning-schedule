@@ -102,7 +102,12 @@ class NoticeRepositoryImpl(
 
     override fun fetch(scope: NoticeScope): Flow<NoticeResult> = flow {
         emit(NoticeResult(scope, NoticeStatus.LOADING))
-        val response = remote.fetch(NoticeRequest.ListPage(scope.page, scope.category))
+        val request = if (scope.keyword == null) {
+            NoticeRequest.ListPage(scope.page, scope.category)
+        } else {
+            NoticeRequest.Search(scope.keyword, scope.page, scope.category)
+        }
+        val response = remote.fetch(request)
         val data = response.data
         val result = if (data == null) {
             NoticeResult(scope, requireNotNull(response.failure))

@@ -158,4 +158,28 @@ class NoticeRepositoryTest {
         assertEquals(NoticeStatus.INVALID_RESPONSE, repository { NoticeHttpResponse(200, """{"data":{"categories":[{}]},"error":null}""") }.fetchCategories().status)
         assertEquals(NoticeStatus.SERVICE_ERROR, repository { NoticeHttpResponse(503, "") }.fetchCategories().status)
     }
+
+    @Test fun searchScopeDispatchesSearchRequestAndHandlesEmptyResult() = runTest {
+        val captured = mutableListOf<NoticeRequest>()
+        val repo = repository { request ->
+            captured.add(request)
+            when (request) {
+                is NoticeRequest.Search -> if (request.keyword == "없음") {
+                    NoticeHttpResponse(200, envelope("", page = request.page, total = 1, empty = true))
+                } else {
+                    NoticeHttpResponse(200, envelope(row(title = "장학 공지"), page = request.page, total = 3))
+                }
+                else -> error("Expected Search request, got $request")
+            }
+        }
+        val matched = repo.fetch(NoticeScope(page = 2, category = "학사", keyword = "장학")).toList().last()
+        assertEquals(NoticeStatus.SUCCESS, matched.status)
+        assertEquals(NoticePage(2, 3), matched.page)
+        assertEquals(NoticeRequest.Search("장학", 2, "학사"), captured.first())
+
+        val empty = repo.fetch(NoticeScope(page = 1, keyword = "없음")).toList().last()
+        assertEquals(NoticeStatus.EMPTY, empty.status)
+        assertTrue(empty.notices.isEmpty())
+        assertEquals(NoticePage(1, 1), empty.page)
+    }
 }
