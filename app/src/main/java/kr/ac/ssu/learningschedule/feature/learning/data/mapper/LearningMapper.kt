@@ -51,21 +51,25 @@ object LearningMapper {
                         // A duplicate key with conflicting payload is incomplete, not silently last-wins.
                         if (previous.type != item.type || previous.title != item.title ||
                             previous.url != item.url ||
+                            previous.description != item.description ||
                             previous.deadlines.dueDate != item.deadlines.dueDate ||
                             previous.deadlines.dueAt != item.deadlines.dueAt ||
                             previous.deadlines.submissionDeadline != item.deadlines.submissionDeadline ||
                             previous.deadlines.lateAt != item.deadlines.lateAt ||
-                            previous.deadlines.lockAt != item.deadlines.lockAt) rejected++
+                            previous.deadlines.lockAt != item.deadlines.lockAt ||
+                            previous.deadlines.unlockAt != item.deadlines.unlockAt) rejected++
                         duplicates++
                         continue
                     }
                 } else rejected++ // Keep visible but do not invent a persistent identifier.
                 val deadlines = LearningDeadlineCandidates(item.deadlines.dueDate, item.deadlines.dueAt,
-                    item.deadlines.submissionDeadline, item.deadlines.lateAt, item.deadlines.lockAt)
+                    item.deadlines.submissionDeadline, item.deadlines.lateAt, item.deadlines.lockAt,
+                    item.deadlines.unlockAt)
                 entries += LearningEntry(course.id, key,
                     LearningItem(subject, item.title, type, dueAt = LearningDeadlineResolver.resolve(deadlines),
                         lmsItemUrl = item.url?.takeIf { it.isNotBlank() }),
-                    deadlines)
+                    deadlines,
+                    description = item.description?.takeIf { it.isNotBlank() })
             }
         }
         return LearningMapping(entries, courses.count { it.permissionFailed }, rejected, duplicates)

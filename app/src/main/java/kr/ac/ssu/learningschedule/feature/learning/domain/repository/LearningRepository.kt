@@ -11,13 +11,16 @@ enum class LearningFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, TIMEOUT,
 
 /** Uninterpreted source fields; M2.3 must verify their deadline semantics. */
 class LearningDeadlineCandidates(val dueDate: String? = null, val dueAt: String? = null,
-    val submissionDeadline: String? = null, val lateAt: String? = null, val lockAt: String? = null) {
+    val submissionDeadline: String? = null, val lateAt: String? = null, val lockAt: String? = null,
+    val unlockAt: String? = null) {
     override fun toString(): String = "LearningDeadlineCandidates(redacted)"
 }
 
 /** Source identity is scoped by the containing request, not a timetable subject match. */
 class LearningEntry(val courseId: Int, val sourceKey: String?, val item: LearningItem,
-    val deadlines: LearningDeadlineCandidates = LearningDeadlineCandidates()) {
+    val deadlines: LearningDeadlineCandidates = LearningDeadlineCandidates(),
+    val description: String? = null,
+    val pointsPossible: Double? = null, val submissionMethod: String? = null) {
     override fun toString(): String = "LearningEntry(redacted)"
 }
 

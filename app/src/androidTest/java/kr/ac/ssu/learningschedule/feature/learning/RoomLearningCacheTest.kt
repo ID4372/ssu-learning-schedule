@@ -211,7 +211,7 @@ class RoomLearningCacheTest {
         migration.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).close()
         try {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
             try {
                 val old = migrated.timetableDao().read("personal")!!
                 assertEquals(123L, old.metadata.succeededAt)
@@ -234,7 +234,7 @@ class RoomLearningCacheTest {
         val name = "m22-reopen.db"
         context.deleteDatabase(name)
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             val first = open()
             try {
@@ -249,6 +249,70 @@ class RoomLearningCacheTest {
                 assertEquals(1000L, restored.succeededAt)
                 assertEquals(LearningFailure.TIMEOUT, restored.failure)
             } finally { second.close() }
+        } finally { context.deleteDatabase(name) }
+    }
+
+    @Test fun descriptionAndUnlockAtRoundTripThroughRoomCache() = runBlocking {
+        val html = "<p>아키텍처 설계 안내</p><ul><li>모듈 구조</li></ul>"
+        val unlock = "2026-11-02T15:00:00Z"
+        val withDesc = LearningEntry(
+            10,
+            "assignment:42",
+            LearningItem(
+                Subject("소프트웨어공학"),
+                "과제 5",
+                LearningItemType.ASSIGNMENT,
+                dueAt = java.time.Instant.parse("2026-11-15T14:59:00Z")
+            ),
+            LearningDeadlineCandidates(
+                dueDate = "2026-11-15T14:59:00Z",
+                dueAt = "2026-11-15T14:59:00Z",
+                lockAt = "2026-11-21T14:59:00Z",
+                unlockAt = unlock
+            ),
+            description = html
+        )
+        save(listOf(withDesc))
+        val restored = cache.read(a)!!.entries.single()
+        assertEquals(html, restored.description)
+        assertEquals(unlock, restored.deadlines.unlockAt)
+        assertEquals("2026-11-21T14:59:00Z", restored.deadlines.lockAt)
+    }
+
+    @Test fun versionThreeMigrationPreservesExistingLearningItemsAndSupportsDescription() = runBlocking {
+        val name = "s06-v3-to-v4-migration.db"
+        context.deleteDatabase(name)
+        migration.createDatabase(name, 3).apply {
+            execSQL("INSERT INTO subjects VALUES ('${LearningIdentity.subject(a, 10)}', '${LearningIdentity.subjectScope(a).key}', '기존 과목')")
+            execSQL("INSERT INTO sync_metadata VALUES ('${a.key}', '${a.owner}', 11, 0, '', '${a.source}', NULL, 500, 500, 'SUCCESS', NULL)")
+            execSQL("INSERT INTO learning_courses VALUES ('${a.key}', 10, 500, 500, 1)")
+            val itemId = LearningIdentity.item(a, entry(10, "assignment:1"))
+            execSQL("INSERT INTO learning_items VALUES ('${a.key}', '$itemId', 10, 'assignment:1', '${LearningIdentity.subject(a, 10)}', '기존 과제', 'ASSIGNMENT', NULL, NULL, '2026-11-15T14:59:00Z', NULL, NULL, NULL)")
+            close()
+        }
+        migration.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4).close()
+        try {
+            val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            try {
+                val learning = RoomLearningCache(migrated)
+                val before = learning.read(a)!!.entries.single()
+                assertEquals("기존 과제", before.item.title)
+                assertNull(before.description)
+                assertNull(before.deadlines.unlockAt)
+
+                val updated = LearningEntry(
+                    10,
+                    "assignment:1",
+                    before.item,
+                    LearningDeadlineCandidates(dueAt = "2026-11-15T14:59:00Z", unlockAt = "2026-11-02T15:00:00Z"),
+                    description = "<p>새 안내문</p>"
+                )
+                learning.save(a, state(listOf(updated)), setOf(10), setOf(10), 2000)
+                val after = learning.read(a)!!.entries.single()
+                assertEquals("<p>새 안내문</p>", after.description)
+                assertEquals("2026-11-02T15:00:00Z", after.deadlines.unlockAt)
+            } finally { migrated.close() }
         } finally { context.deleteDatabase(name) }
     }
 }
