@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1504" height="860" viewBox="0 0 1504 860"><rect width="1504" height="860" fill="#E9EFF1"/><style>text{font-family:Malgun Gothic,Noto Sans KR,sans-serif;fill:#182124}.muted{fill:#46565C}</style>
+<text x="24" y="34" font-size="22" font-weight="600" style="fill:#182124">개선 방향 시안 · 실제 앱 화면 아님 · 모든 내용은 합성 예시</text>
+<text x="24" y="60" font-size="14" font-weight="400" style="fill:#182124">정보 위계·색상·구획 검토용. 크기별 적합성·접근성·동작은 구현 후 별도 검증.</text>
+<text x="24" y="98" font-size="18" font-weight="600" style="fill:#182124">S02 홈</text>
+<rect x="24" y="114" width="346" height="712" rx="20" fill="#F6F8F9"/>
+<text x="40" y="149" font-size="22" font-weight="600" style="fill:#182124">홈</text>
+<text x="40" y="179" font-size="12" font-weight="400" style="fill:#46565C">2026학년도 2학기 · 합성 예시</text>
+<rect x="24" y="768" width="346" height="58" rx="0" fill="#E9EFF1"/>
+<text x="42" y="803" font-size="14" font-weight="400" style="fill:#182124">홈     시간표     학습 일정     공지</text>
+<text x="394" y="98" font-size="18" font-weight="600" style="fill:#182124">S03 시간표</text>
+<rect x="394" y="114" width="346" height="712" rx="20" fill="#F6F8F9"/>
+<text x="410" y="149" font-size="22" font-weight="600" style="fill:#182124">시간표</text>
+<text x="410" y="179" font-size="12" font-weight="400" style="fill:#46565C">2026학년도 2학기 · 합성 예시</text>
+<rect x="394" y="768" width="346" height="58" rx="0" fill="#E9EFF1"/>
+<text x="412" y="803" font-size="14" font-weight="400" style="fill:#182124">홈     시간표     학습 일정     공지</text>
+<text x="764" y="98" font-size="18" font-weight="600" style="fill:#182124">S05 학습 일정</text>
+<rect x="764" y="114" width="346" height="712" rx="20" fill="#F6F8F9"/>
+<text x="780" y="149" font-size="22" font-weight="600" style="fill:#182124">학습 일정</text>
+<text x="780" y="179" font-size="12" font-weight="400" style="fill:#46565C">2026학년도 2학기 · 합성 예시</text>
+<rect x="764" y="768" width="346" height="58" rx="0" fill="#E9EFF1"/>
+<text x="782" y="803" font-size="14" font-weight="400" style="fill:#182124">홈     시간표     학습 일정     공지</text>
+<text x="1134" y="98" font-size="18" font-weight="600" style="fill:#182124">S09 위젯 — Large 예시</text>
+<rect x="1134" y="114" width="346" height="712" rx="20" fill="#F6F8F9"/>
+<rect x="40" y="196" width="314" height="132" rx="16" fill="#D4F3F5"/>
+<text x="56" y="224" font-size="12" font-weight="600" style="fill:#00363D">현재 수업</text>
+<text x="56" y="258" font-size="18" font-weight="600" style="fill:#00363D">합성 소프트웨어공학</text>
+<text x="56" y="288" font-size="14" font-weight="400" style="fill:#00363D">09:00–10:30 · 합성 강의실 A</text>
+<rect x="40" y="340" width="314" height="100" rx="16" fill="#FFFFFF"/>
+<text x="56" y="368" font-size="12" font-weight="600" style="fill:#46565C">다음 수업</text>
+<text x="56" y="397" font-size="18" font-weight="500" style="fill:#182124">합성 컴퓨터비전</text>
+<text x="56" y="423" font-size="14" font-weight="400" style="fill:#182124">11:00–12:30 · 합성 강의실 B</text>
+<text x="40" y="478" font-size="18" font-weight="600" style="fill:#182124">다가오는 학습 일정</text>
+<rect x="40" y="492" width="314" height="98" rx="16" fill="#FFFFFF"/>
+<text x="56" y="520" font-size="16" font-weight="500" style="fill:#182124">합성 팀 프로젝트 보고서</text>
+<text x="56" y="547" font-size="12" font-weight="500" style="fill:#805600">24시간 이내 · 과제</text>
+<text x="56" y="574" font-size="14" font-weight="400" style="fill:#182124">2026-11-24 09:00:00 KST</text>
+<text x="40" y="627" font-size="18" font-weight="600" style="fill:#182124">최근 학교 공지</text>
+<text x="40" y="655" font-size="14" font-weight="400" style="fill:#182124">합성 장학 안내 · SCATCH</text>
+<text x="40" y="701" font-size="12" font-weight="400" style="fill:#46565C">API 해석 시간표 · 공식 원본 대조 필요</text>
+<text x="40" y="723" font-size="12" font-weight="400" style="fill:#46565C">조회 범위·수집 제한은 아래 정보 구획 유지</text>
+<text x="410" y="215" font-size="14" font-weight="400" style="fill:#182124">시간표 조회 상태 · 기존 새로고침</text>
+<text x="410" y="244" font-size="12" font-weight="400" style="fill:#245C8E">API 해석값 · 공식 원본 대조 필요</text>
+<text x="410" y="280" font-size="12" font-weight="400" style="fill:#46565C">주간 반복 수업 · 가로 스크롤 유지</text>
+<text x="410" y="318" font-size="12" font-weight="400" style="fill:#182124">시각</text>
+<text x="472" y="318" font-size="14" font-weight="500" style="fill:#182124">월요일</text>
+<text x="640" y="318" font-size="14" font-weight="500" style="fill:#182124">화요일</text>
+<text x="402" y="346" font-size="12" font-weight="400" style="fill:#46565C">09:00</text>
+<path d="M458 336H728" stroke="#C1CDD1"/>
+<text x="402" y="440" font-size="12" font-weight="400" style="fill:#46565C">10:00</text>
+<path d="M458 430H728" stroke="#C1CDD1"/>
+<text x="402" y="534" font-size="12" font-weight="400" style="fill:#46565C">11:00</text>
+<path d="M458 524H728" stroke="#C1CDD1"/>
+<rect x="462" y="338" width="158" height="134" rx="8" fill="#D4F3F5"/>
+<text x="472" y="363" font-size="14" font-weight="600" style="fill:#00363D">합성 수업 A</text>
+<text x="472" y="390" font-size="12" font-weight="400" style="fill:#00363D">09:00–10:30</text>
+<text x="472" y="416" font-size="12" font-weight="400" style="fill:#00363D">강의실 A</text>
+<rect x="630" y="338" width="98" height="182" rx="8" fill="#EAE2FF"/>
+<text x="640" y="363" font-size="12" font-weight="600" style="fill:#493178">합성 수업 B</text>
+<text x="640" y="390" font-size="12" font-weight="400" style="fill:#493178">09:00–11:00</text>
+<text x="410" y="574" font-size="14" font-weight="400" style="fill:#182124">색상 + 과목명 + 시간 + 강의실</text>
+<text x="410" y="603" font-size="12" font-weight="400" style="fill:#46565C">겹침 lane·주말·누락 원본 목록 유지</text>
+<rect x="410" y="642" width="314" height="100" rx="16" fill="#DFEEFF"/>
+<text x="426" y="674" font-size="16" font-weight="500" style="fill:#123D63">조회 학기 연결</text>
+<text x="426" y="702" font-size="12" font-weight="400" style="fill:#123D63">현재 수동 연결 폼과 저장 동작 유지</text>
+<text x="780" y="215" font-size="14" font-weight="400" style="fill:#182124">전체 과목     전체 / 과제 / 영상 강의</text>
+<text x="780" y="246" font-size="12" font-weight="400" style="fill:#46565C">예정 마감순 → 지난 마감 → 미확정</text>
+<rect x="780" y="270" width="314" height="182" rx="16" fill="#FFFFFF"/>
+<text x="796" y="303" font-size="18" font-weight="600" style="fill:#182124">합성 팀 프로젝트 보고서</text>
+<text x="796" y="333" font-size="14" font-weight="400" style="fill:#46565C">소프트웨어공학 · 과제</text>
+<rect x="796" y="350" width="146" height="30" rx="6" fill="#FFF0CE"/>
+<text x="804" y="370" font-size="12" font-weight="500" style="fill:#3E2B00">24시간 이내 마감</text>
+<text x="796" y="408" font-size="14" font-weight="400" style="fill:#182124">2026-11-24 09:00:00 KST</text>
+<text x="796" y="436" font-size="12" font-weight="400" style="fill:#46565C">과목 마지막 조회 성공 · KST</text>
+<rect x="780" y="466" width="314" height="150" rx="16" fill="#FFFFFF"/>
+<text x="796" y="500" font-size="18" font-weight="600" style="fill:#182124">합성 11주차 강의</text>
+<text x="796" y="530" font-size="14" font-weight="400" style="fill:#46565C">컴퓨터비전 · 영상 강의</text>
+<text x="796" y="564" font-size="14" font-weight="400" style="fill:#46565C">마감일 정보 없음</text>
+<text x="796" y="595" font-size="12" font-weight="400" style="fill:#46565C">확인된 마감만 표시</text>
+<text x="780" y="660" font-size="12" font-weight="400" style="fill:#46565C">조회 범위·영상 수집 한계 안내 유지</text>
+<text x="780" y="690" font-size="12" font-weight="400" style="fill:#46565C">기존 추가 강좌 비교 조회 유지</text>
+<text x="1150" y="152" font-size="16" font-weight="600" style="fill:#182124">앱과 같은 색상·정보 순서</text>
+<rect x="1166" y="180" width="282" height="300" rx="20" fill="#FFFFFF"/>
+<text x="1182" y="208" font-size="14" font-weight="600" style="fill:#006874">숭실 학습 일정</text>
+<rect x="1182" y="222" width="250" height="124" rx="12" fill="#F0F4F5"/>
+<text x="1194" y="249" font-size="14" font-weight="600" style="fill:#182124">현재 · 합성 수업 A</text>
+<text x="1194" y="274" font-size="12" font-weight="400" style="fill:#46565C">09:00–10:30 · 강의실 A</text>
+<text x="1194" y="305" font-size="14" font-weight="600" style="fill:#182124">다음 · 합성 수업 B</text>
+<text x="1194" y="330" font-size="12" font-weight="400" style="fill:#46565C">11:00–12:30 · 강의실 B</text>
+<text x="1182" y="374" font-size="14" font-weight="500" style="fill:#182124">과제 · 합성 팀 보고서</text>
+<text x="1182" y="400" font-size="12" font-weight="400" style="fill:#46565C">합성 과목 · 11/24 09:00 KST</text>
+<text x="1182" y="428" font-size="14" font-weight="500" style="fill:#006874">그 외 2개</text>
+<text x="1182" y="458" font-size="12" font-weight="400" style="fill:#46565C">마지막 갱신 11/23 13:40 KST</text>
+<text x="1150" y="534" font-size="14" font-weight="600" style="fill:#182124">도식은 Large 정보 순서 예시</text>
+<text x="1150" y="566" font-size="14" font-weight="500" style="fill:#805600">Small/Medium 적합성은 미확정</text>
+<text x="1150" y="606" font-size="14" font-weight="400" style="fill:#182124">최소 크기 정책은 별도 검토</text>
+<text x="1150" y="636" font-size="12" font-weight="400" style="fill:#46565C">로그인·학기·캐시·실패 분기 유지</text>
+<text x="1150" y="666" font-size="12" font-weight="400" style="fill:#46565C">기존 딥링크·표시 수량 유지</text>
+</svg>
