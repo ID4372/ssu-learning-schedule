@@ -1,6 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.learning
 
 import androidx.lifecycle.viewModelScope
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -8,6 +9,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.*
 import kr.ac.ssu.learningschedule.core.domain.model.*
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.DeadlineHealthBarPolicy
+import kr.ac.ssu.learningschedule.core.preferences.domain.policy.DeadlineHealthBarCalculator
+import kr.ac.ssu.learningschedule.core.preferences.domain.policy.DeadlineHealthStatus
 import kr.ac.ssu.learningschedule.feature.account.domain.model.*
 import kr.ac.ssu.learningschedule.feature.account.domain.repository.*
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.*
@@ -130,6 +134,79 @@ class LearningListPresentationTest {
             authentication.state.value = AuthState(); runCurrent()
             assertTrue(model.currentState().entries.isEmpty())
         } finally { model.viewModelScope.cancel(); Dispatchers.resetMain() }
+    }
+
+    @Test fun shortKstDeadlineAndRemainingTimeLabelsHandleAllBoundaries() {
+        // 2026-11-21T00:00:00Z == 2026-11-21 09:00 KST
+        assertEquals("11/21 09:00 KST", formatLearningDeadlineShortKst(now))
+        // Midnight rollover into next day in KST: 2026-11-21T15:30:00Z == 2026-11-22 00:30 KST
+        assertEquals("11/22 00:30 KST", formatLearningDeadlineShortKst(Instant.parse("2026-11-21T15:30:00Z")))
+
+        assertEquals("", formatRemainingTimeLabel(null))
+        assertEquals("", formatRemainingTimeLabel(Duration.ofSeconds(-1)))
+        assertEquals("0분 남음", formatRemainingTimeLabel(Duration.ZERO))
+        assertEquals("1분 미만 남음", formatRemainingTimeLabel(Duration.ofSeconds(30)))
+        assertEquals("45분 남음", formatRemainingTimeLabel(Duration.ofMinutes(45)))
+        assertEquals("8시간 남음", formatRemainingTimeLabel(Duration.ofHours(8)))
+        assertEquals("24시간 남음", formatRemainingTimeLabel(Duration.ofHours(24)))
+        assertEquals("1일 남음", formatRemainingTimeLabel(Duration.ofHours(24).plusMinutes(1)))
+        assertEquals("2일 남음", formatRemainingTimeLabel(Duration.ofHours(48)))
+        assertEquals("3일 남음", formatRemainingTimeLabel(Duration.ofHours(72)))
+        assertEquals("7일 남음", formatRemainingTimeLabel(Duration.ofHours(168)))
+    }
+
+    @Test fun deadlineHealthBarBoundariesAndCustomPolicyDoNotAlterLearningQueryScope() {
+        val defaultPolicy = DeadlineHealthBarPolicy.DEFAULT
+        val atZero = DeadlineHealthBarCalculator.evaluate(now, now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.URGENT, atZero.status)
+        assertEquals(0f, atZero.remainingRatio!!, 0.0001f)
+        assertTrue(atZero.shouldRenderBar)
+
+        val at24h = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(24)), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.URGENT, at24h.status)
+        assertEquals(24f / 168f, at24h.remainingRatio!!, 0.001f)
+
+        val over24h = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(24)).plusSeconds(1), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.WARNING, over24h.status)
+
+        val at72h = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(72)), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.WARNING, at72h.status)
+        assertEquals(72f / 168f, at72h.remainingRatio!!, 0.001f)
+
+        val over72h = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(72)).plusSeconds(1), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.SAFE, over72h.status)
+
+        val at168h = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(168)), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.SAFE, at168h.status)
+        assertEquals(1f, at168h.remainingRatio!!, 0.0001f)
+
+        val pastDue = DeadlineHealthBarCalculator.evaluate(now.minusSeconds(1), now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.PAST_DUE, pastDue.status)
+
+        val noDeadline = DeadlineHealthBarCalculator.evaluate(null, now, defaultPolicy)
+        assertEquals(DeadlineHealthStatus.NO_DEADLINE, noDeadline.status)
+        assertFalse(noDeadline.shouldRenderBar)
+        assertNull(noDeadline.remainingRatio)
+
+        // Custom S08 policy (e.g. 12h / 48h / 240h) changes status & ratio immediately
+        val customPolicy = DeadlineHealthBarPolicy(urgentThresholdHours = 12, warningThresholdHours = 48, maxDurationHours = 240)
+        val at18hCustom = DeadlineHealthBarCalculator.evaluate(now.plus(Duration.ofHours(18)), now, customPolicy)
+        assertEquals(DeadlineHealthStatus.WARNING, at18hCustom.status)
+        assertEquals(18f / 240f, at18hCustom.remainingRatio!!, 0.001f)
+
+        // Entries beyond 168h remain present in learningListState regardless of health bar maxDurationHours
+        val farFuture = row(10, "assignment:99", due = now.plus(Duration.ofHours(300)), title = "장기 프로젝트")
+        val state = learningListState(snapshot(listOf(farFuture)), selection, auth, filters(), now)
+        assertEquals(1, state.entries.size)
+        assertEquals("장기 프로젝트", state.entries.single().item.title)
+    }
+
+    @Test fun duplicateTitlesWithDistinctKeysOrCoursesAreNeverCollapsed() {
+        val a = row(10, "assignment:1", title = "동일 제목 보고서")
+        val b = row(10, "assignment:2", title = "동일 제목 보고서")
+        val c = row(20, "assignment:1", title = "동일 제목 보고서")
+        val state = learningListState(snapshot(listOf(a, b, c)), selection, auth, filters(), now)
+        assertEquals(3, state.entries.size)
     }
 
     private class FakeLearning(initial: LearningState) : LearningRepository {
