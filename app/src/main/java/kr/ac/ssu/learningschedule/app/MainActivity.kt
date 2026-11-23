@@ -1,16 +1,21 @@
 package kr.ac.ssu.learningschedule.app
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kr.ac.ssu.learningschedule.app.navigation.AppNavHost
 import kr.ac.ssu.learningschedule.app.navigation.WidgetDeepLinkEvent
 import kr.ac.ssu.learningschedule.app.theme.SsuScheduleTheme
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.AppPreferencesSnapshot
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkParseResult
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetActionFactory
 
@@ -24,8 +29,33 @@ class MainActivity : ComponentActivity() {
             dispatchWidgetIntent(intent)
         }
         enableEdgeToEdge()
+        val appPreferencesRepository = (application as? SsuScheduleApplication)?.appPreferencesRepository
         setContent {
-            SsuScheduleTheme {
+            val preferencesSnapshot by (appPreferencesRepository?.observePreferences()
+                ?: MutableStateFlow(AppPreferencesSnapshot()))
+                .collectAsStateWithLifecycle(initialValue = AppPreferencesSnapshot())
+            val systemDarkTheme = isSystemInDarkTheme()
+            val darkTheme = preferencesSnapshot.preferences.themePreference
+                .resolveDarkTheme(systemDarkTheme)
+            val deadlinePolicy = preferencesSnapshot.preferences.deadlineHealthBarPolicy
+
+            DisposableEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+                onDispose { }
+            }
+
+            SsuScheduleTheme(
+                darkTheme = darkTheme,
+                deadlineHealthBarPolicy = deadlinePolicy
+            ) {
                 val event by widgetDeepLinkEvent.collectAsStateWithLifecycle()
                 AppNavHost(
                     widgetDeepLinkEvent = event,

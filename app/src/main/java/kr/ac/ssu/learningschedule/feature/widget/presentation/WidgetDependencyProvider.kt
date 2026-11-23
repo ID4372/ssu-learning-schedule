@@ -1,6 +1,8 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
 import android.content.Intent
+import kr.ac.ssu.learningschedule.core.preferences.domain.repository.AppPreferencesRepository
+import kr.ac.ssu.learningschedule.core.preferences.domain.repository.InMemoryAppPreferencesRepository
 import kr.ac.ssu.learningschedule.feature.widget.application.WidgetRefreshCoordinator
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkRequest
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetCacheReader
@@ -14,6 +16,8 @@ interface WidgetDependencyProvider {
     val widgetCacheReader: WidgetCacheReader
     val widgetSettingsRepository: WidgetSettingsRepository
     val widgetRefreshCoordinator: WidgetRefreshCoordinator
+    val appPreferencesRepository: AppPreferencesRepository
+        get() = InMemoryAppPreferencesRepository()
 
     fun createWidgetDeepLinkIntent(request: WidgetDeepLinkRequest): Intent
 }
