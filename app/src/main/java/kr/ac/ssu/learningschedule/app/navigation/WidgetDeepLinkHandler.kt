@@ -39,6 +39,7 @@ internal sealed interface WidgetDeepLinkResolution {
     data class OpenClassDetail(val key: TimetableClassKey) : WidgetDeepLinkResolution
     data class OpenLearningDetail(val entry: LearningEntry) : WidgetDeepLinkResolution
     data object OpenLearningList : WidgetDeepLinkResolution
+    data object OpenTimetable : WidgetDeepLinkResolution
     data class FallbackToTimetable(val message: String) : WidgetDeepLinkResolution
     data class FallbackToLearning(val message: String) : WidgetDeepLinkResolution
     data class Rejected(val message: String) : WidgetDeepLinkResolution
@@ -95,6 +96,7 @@ internal object WidgetDeepLinkHandler {
 
         return when (request) {
             is WidgetDeepLinkRequest.LearningList -> WidgetDeepLinkResolution.OpenLearningList
+            is WidgetDeepLinkRequest.Timetable -> WidgetDeepLinkResolution.OpenTimetable
             is WidgetDeepLinkRequest.ClassDetail -> resolveClassDetail(
                 request = request,
                 selection = selection,

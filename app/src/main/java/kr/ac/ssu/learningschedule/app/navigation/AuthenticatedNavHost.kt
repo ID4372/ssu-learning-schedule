@@ -230,6 +230,16 @@ internal fun AuthenticatedNavHost(
                         }
                         onClearPendingWidgetNavigation()
                     }
+                    WidgetDeepLinkResolution.OpenTimetable -> {
+                        detailModel.clear()
+                        selectionFailed = false
+                        onWidgetNoticeChange(null)
+                        controller.navigate(AppDestination.TIMETABLE.route) {
+                            popUpTo(AppDestination.HOME.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                        onClearPendingWidgetNavigation()
+                    }
                     is WidgetDeepLinkResolution.FallbackToTimetable -> {
                         detailModel.clear()
                         onWidgetNoticeChange(resolution.message)

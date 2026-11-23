@@ -33,7 +33,9 @@ class SsuScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        resolveCoordinator(context)?.onAllWidgetsRemoved()
+        if (!WidgetInstanceChecker.hasAnyInstalledWidgets(context)) {
+            resolveCoordinator(context)?.onAllWidgetsRemoved()
+        }
     }
 
     private fun resolveCoordinator(context: Context) =

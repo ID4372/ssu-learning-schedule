@@ -1,8 +1,6 @@
 package kr.ac.ssu.learningschedule.app
 
 import android.app.Application
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Intent
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
@@ -54,9 +52,9 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetRefresh
 import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSettingsRepository
 import kr.ac.ssu.learningschedule.feature.widget.domain.usecase.SaveWidgetDisplaySettingsUseCase
 import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
-import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidgetReceiver
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetActionFactory
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetDependencyProvider
+import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetInstanceChecker
 import kr.ac.ssu.learningschedule.feature.widget.worker.WorkManagerWidgetPeriodicScheduler
 
 private val Application.selectedSemesterDataStore by preferencesDataStore(name = "selected_semester")
@@ -210,15 +208,8 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         }
     }
 
-    private fun hasInstalledWidgets(): Boolean {
-        return try {
-            val manager = AppWidgetManager.getInstance(this)
-            val provider = ComponentName(this, SsuScheduleWidgetReceiver::class.java)
-            manager.getAppWidgetIds(provider).isNotEmpty()
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun hasInstalledWidgets(): Boolean =
+        WidgetInstanceChecker.hasAnyInstalledWidgets(this)
 
     private fun isNetworkAvailable(): Boolean {
         val connectivity = getSystemService(ConnectivityManager::class.java)

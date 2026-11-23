@@ -1,10 +1,14 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kr.ac.ssu.learningschedule.core.domain.model.ClassSession
 import kr.ac.ssu.learningschedule.core.domain.model.LearningItemType
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.AppUserPreferences
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.DeadlineHealthBarPolicy
+import kr.ac.ssu.learningschedule.core.preferences.domain.policy.DeadlineHealthBarCalculator
 import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningEntry
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheFailureReason
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetCacheReadResult
@@ -36,7 +40,8 @@ object WidgetUiStateMapper {
         settingsSnapshot: WidgetDisplaySettingsSnapshot = WidgetDisplaySettingsSnapshot(),
         sizeTier: WidgetSizeTier = WidgetSizeTier.MEDIUM,
         now: Instant = Instant.now(),
-        buildWidgetSummary: BuildWidgetSummaryUseCase = defaultBuildWidgetSummary
+        buildWidgetSummary: BuildWidgetSummaryUseCase = defaultBuildWidgetSummary,
+        appPreferences: AppUserPreferences = AppUserPreferences.DEFAULT
     ): WidgetUiState {
         val summary = buildWidgetSummary(
             cacheResult = result,
@@ -44,10 +49,18 @@ object WidgetUiStateMapper {
             sizeTier = sizeTier,
             now = now
         )
-        return mapSummary(summary)
+        return mapSummary(
+            summary = summary,
+            now = now,
+            appPreferences = appPreferences
+        )
     }
 
-    fun mapSummary(summary: WidgetSummary): WidgetUiState {
+    fun mapSummary(
+        summary: WidgetSummary,
+        now: Instant = Instant.now(),
+        appPreferences: AppUserPreferences = AppUserPreferences.DEFAULT
+    ): WidgetUiState {
         return when (summary) {
             WidgetSummary.LoginRequired -> WidgetUiState.LoginRequired
             WidgetSummary.SemesterRequired -> WidgetUiState.SemesterRequired
@@ -61,23 +74,37 @@ object WidgetUiStateMapper {
                 displaySettings = summary.displaySettings,
                 settingsReadError = summary.settingsReadError
             )
-            is WidgetSummary.Ready -> WidgetUiState.Summary(
-                sizeTier = summary.sizeTier,
-                classSection = summary.classSection?.let(::mapClassSection),
-                learningSection = summary.learningSection?.let(::mapLearningSection),
-                hasSyncWarning = summary.hasSyncWarning,
-                lastSyncedText = formatKstTimestamp(summary.lastSucceededAt),
-                displaySettings = summary.displaySettings,
-                settingsReadError = summary.settingsReadError,
-                deepLinkScope = summary.scope?.let { verified ->
-                    WidgetDeepLinkScope(
-                        ownerKey = verified.ownerKey,
-                        lmsTermId = verified.lmsTermId,
-                        academicYear = verified.academicYear,
-                        term = verified.term
-                    )
-                }
-            )
+            is WidgetSummary.Ready -> {
+                val kstNow = now.atZone(kstZone)
+                val shortDay = kstNow.dayOfWeek.koreanShortLabel()
+                WidgetUiState.Summary(
+                    sizeTier = summary.sizeTier,
+                    classSection = summary.classSection?.let(::mapClassSection),
+                    learningSection = summary.learningSection?.let { section ->
+                        mapLearningSection(
+                            section = section,
+                            now = now,
+                            policy = appPreferences.deadlineHealthBarPolicy
+                        )
+                    },
+                    hasSyncWarning = summary.hasSyncWarning,
+                    lastSyncedText = formatKstTimestamp(summary.lastSucceededAt),
+                    displaySettings = summary.displaySettings,
+                    settingsReadError = summary.settingsReadError,
+                    deepLinkScope = summary.scope?.let { verified ->
+                        WidgetDeepLinkScope(
+                            ownerKey = verified.ownerKey,
+                            lmsTermId = verified.lmsTermId,
+                            academicYear = verified.academicYear,
+                            term = verified.term
+                        )
+                    },
+                    shortDateHeaderText = "${kstNow.monthValue}/${kstNow.dayOfMonth} $shortDay",
+                    longDateHeaderText = "${kstNow.monthValue}월 ${kstNow.dayOfMonth}일",
+                    themePreference = appPreferences.themePreference,
+                    deadlinePolicy = appPreferences.deadlineHealthBarPolicy
+                )
+            }
         }
     }
 
@@ -116,7 +143,11 @@ object WidgetUiStateMapper {
         )
     }
 
-    private fun mapLearningSection(section: WidgetLearningSectionSummary): WidgetLearningSectionUi {
+    private fun mapLearningSection(
+        section: WidgetLearningSectionSummary,
+        now: Instant,
+        policy: DeadlineHealthBarPolicy
+    ): WidgetLearningSectionUi {
         val unavailableMessage = when (section.availability) {
             WidgetSectionAvailability.AVAILABLE -> null
             WidgetSectionAvailability.NOT_CACHED -> "학습 일정 미조회 · 앱에서 새로고침해 주세요."
@@ -125,7 +156,9 @@ object WidgetUiStateMapper {
         }
         return WidgetLearningSectionUi(
             availability = section.availability,
-            items = section.visibleItems.mapNotNull(::mapLearningItem),
+            items = section.visibleItems.mapNotNull { entry ->
+                mapLearningItem(entry = entry, now = now, policy = policy)
+            },
             totalImminentCount = section.totalImminentCount,
             hiddenCount = section.hiddenCount,
             hasSyncWarning = section.hasSyncWarning,
@@ -133,20 +166,43 @@ object WidgetUiStateMapper {
         )
     }
 
-    private fun mapLearningItem(entry: LearningEntry): WidgetLearningItemUi? {
-        val dueText = formatKstTimestamp(entry.item.dueAt) ?: return null
+    private fun mapLearningItem(
+        entry: LearningEntry,
+        now: Instant,
+        policy: DeadlineHealthBarPolicy
+    ): WidgetLearningItemUi? {
+        val dueAt = entry.item.dueAt ?: return null
+        val dueText = formatKstTimestamp(dueAt) ?: return null
         val typeLabel = when (entry.item.itemType) {
             LearningItemType.ASSIGNMENT -> "과제"
             LearningItemType.VIDEO_LECTURE -> "영상"
         }
+        val health = DeadlineHealthBarCalculator.evaluate(
+            dueAt = dueAt,
+            now = now,
+            policy = policy
+        )
         return WidgetLearningItemUi(
             courseId = entry.courseId,
             sourceKey = entry.sourceKey,
             title = entry.item.title,
             subjectName = entry.item.subject.nameAndSection,
             typeLabel = typeLabel,
-            dueAtText = dueText
+            dueAtText = dueText,
+            deadlineHealth = health,
+            remainingLabel = WidgetThemeResolver.formatRemainingLabel(health, compact = false),
+            compactRemainingLabel = WidgetThemeResolver.formatRemainingLabel(health, compact = true)
         )
+    }
+
+    private fun DayOfWeek.koreanShortLabel(): String = when (this) {
+        DayOfWeek.MONDAY -> "월"
+        DayOfWeek.TUESDAY -> "화"
+        DayOfWeek.WEDNESDAY -> "수"
+        DayOfWeek.THURSDAY -> "목"
+        DayOfWeek.FRIDAY -> "금"
+        DayOfWeek.SATURDAY -> "토"
+        DayOfWeek.SUNDAY -> "일"
     }
 
     private fun mapFailure(reason: WidgetCacheFailureReason): WidgetUiState.ReadFailed {

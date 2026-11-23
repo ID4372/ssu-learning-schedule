@@ -29,6 +29,7 @@ object WidgetActionFactory {
     private const val DEST_CLASS_DETAIL = "class_detail"
     private const val DEST_LEARNING_DETAIL = "learning_detail"
     private const val DEST_LEARNING_LIST = "learning_list"
+    private const val DEST_TIMETABLE = "timetable"
 
     private const val EXTRA_DESTINATION = "widget_destination"
     private const val EXTRA_OWNER_KEY = "widget_owner_key"
@@ -113,6 +114,24 @@ object WidgetActionFactory {
         )
     }
 
+    fun buildTimetableRequest(
+        scope: WidgetDeepLinkScope?,
+        widgetInstanceKey: String
+    ): WidgetDeepLinkRequest.Timetable? {
+        val currentScope = scope ?: return null
+        if (!WidgetDeepLinkValidation.isValidOwnerKey(currentScope.ownerKey) ||
+            !WidgetDeepLinkValidation.isValidTermId(currentScope.lmsTermId)
+        ) {
+            return null
+        }
+        val requestId = sanitizeRequestId("tt_${widgetInstanceKey}_${currentScope.lmsTermId}")
+        return WidgetDeepLinkRequest.Timetable(
+            ownerKey = currentScope.ownerKey,
+            lmsTermId = currentScope.lmsTermId,
+            requestId = requestId
+        )
+    }
+
     fun createLaunchIntent(
         context: Context,
         targetActivity: Class<*>,
@@ -142,6 +161,9 @@ object WidgetActionFactory {
                 }
                 is WidgetDeepLinkRequest.LearningList -> {
                     putExtra(EXTRA_DESTINATION, DEST_LEARNING_LIST)
+                }
+                is WidgetDeepLinkRequest.Timetable -> {
+                    putExtra(EXTRA_DESTINATION, DEST_TIMETABLE)
                 }
             }
         }
@@ -226,6 +248,13 @@ object WidgetActionFactory {
                     requestId = verifiedRequestId
                 )
             )
+            DEST_TIMETABLE -> WidgetDeepLinkParseResult.Valid(
+                WidgetDeepLinkRequest.Timetable(
+                    ownerKey = verifiedOwnerKey,
+                    lmsTermId = termId,
+                    requestId = verifiedRequestId
+                )
+            )
             else -> WidgetDeepLinkParseResult.Invalid
         }
     }
@@ -250,6 +279,11 @@ object WidgetActionFactory {
             is WidgetDeepLinkRequest.LearningList -> {
                 builder
                     .appendPath(DEST_LEARNING_LIST)
+                    .appendPath(request.lmsTermId.toString())
+            }
+            is WidgetDeepLinkRequest.Timetable -> {
+                builder
+                    .appendPath(DEST_TIMETABLE)
                     .appendPath(request.lmsTermId.toString())
             }
         }
