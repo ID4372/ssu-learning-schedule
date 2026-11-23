@@ -131,6 +131,9 @@ class NoticeCacheSyncTest {
     @Test fun scopeAndIdentityEncodingHasNoDelimiterOrAllCategoryCollision() {
         assertNotEquals(NoticeScope().cacheKey, NoticeScope(category = "all").cacheKey)
         assertNotEquals(NoticeScope(page = 1).cacheKey, NoticeScope(page = 2).cacheKey)
+        assertNotEquals(NoticeScope(page = 1).cacheKey, NoticeScope(page = 1, keyword = "장학").cacheKey)
+        assertNotEquals(NoticeScope(category = "학사", keyword = "장학").cacheKey,
+            NoticeScope(category = "장학", keyword = "학사").cacheKey)
         assertNotEquals(NoticeKey("ab", "c", "d").cacheKey, NoticeKey("a", "bc", "d").cacheKey)
         assertNotEquals(NoticeKey("scatch.ssu.ac.kr", "A", "url").cacheKey,
             NoticeKey("scatch.ssu.ac.kr", "B", "url").cacheKey)

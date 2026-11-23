@@ -58,6 +58,34 @@ class NoticeSecurityTest {
         NoticeRequest.ListPage(0)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsBlankSearchKeywordBeforeNetwork() {
+        NoticeRequest.Search("   ")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidSearchPageBeforeNetwork() {
+        NoticeRequest.Search("장학", page = 0)
+    }
+
+    @Test fun searchRequestEncodesKeywordAndCategoryWithoutAuthHeaders() = runTest {
+        val engine = RecordingEngine()
+        PublicNoticeClient(engine).use { client ->
+            val url = client.urlFor(NoticeRequest.Search("장학&token=secret", 2, "학사"))
+            assertTrue(url.startsWith("https://ssumcp.duckdns.org/api/notices/search?keyword="))
+            assertTrue(url.contains("&page=2&category="))
+            assertFalse(url.contains("&token="))
+            client.execute(NoticeRequest.Search("장학", 2, "학사"))
+        }
+        val request = requireNotNull(engine.request)
+        assertEquals("GET", request.method.value)
+        assertEquals("ssumcp.duckdns.org", request.url.host)
+        assertEquals(setOf("keyword", "page", "category"), request.url.parameters.names())
+        assertNull(request.headers["Authorization"])
+        assertNull(request.headers["Cookie"])
+        assertNull(request.headers["X-API-Key"])
+    }
+
     @OptIn(io.ktor.utils.io.InternalAPI::class)
     private class RecordingEngine : HttpClientEngineBase("notice-recording-test") {
         override val config = HttpClientEngineConfig()
