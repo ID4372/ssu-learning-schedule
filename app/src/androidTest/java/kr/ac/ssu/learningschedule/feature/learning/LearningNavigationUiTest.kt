@@ -148,19 +148,24 @@ class LearningNavigationUiTest {
         launch()
         compose.runOnIdle { callbacks[0].second(result(11, "합성 상세 과제")) }
         click("학습 일정 전체 보기", true)
-        click("과목: 전체 과목", true)
+        compose.onNodeWithTag("learning_list").performScrollToNode(hasTestTag("learning_course_filter"))
+        compose.onNodeWithTag("learning_course_filter").performClick()
         click("합성 과목")
-        click("학습 항목 상세 보기", true)
+        show("합성 상세 과제")
+        compose.onNodeWithText("합성 상세 과제").performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("learning_detail").assertExists()
         compose.onNodeWithText("합성 상세 과제").assertIsDisplayed()
         compose.onNodeWithText("LMS에서 항목 열기").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("LMS 항목 주소가 없어 연결할 수 없습니다.").assertExists()
         click("뒤로")
         compose.onNodeWithTag("learning_list").assertExists()
-        compose.onNodeWithText("과목: 합성 과목").assertExists()
-        click("학습 항목 상세 보기", true)
+        compose.onNodeWithTag("learning_course_filter").assertTextContains("합성 과목")
+        show("합성 상세 과제")
+        compose.onNodeWithText("합성 상세 과제").performClick()
+        compose.waitForIdle()
         backTo("list")
-        compose.onNodeWithText("과목: 합성 과목").assertExists()
+        compose.onNodeWithTag("learning_course_filter").assertTextContains("합성 과목")
         click("홈")
         click("학습 항목 상세 보기", true)
         compose.onNodeWithTag("learning_detail").assertExists()
@@ -175,7 +180,9 @@ class LearningNavigationUiTest {
         launch()
         compose.runOnIdle { callbacks[0].second(result(11, "이전 상세 과제")) }
         click("학습 일정")
-        click("학습 항목 상세 보기", true)
+        show("이전 상세 과제")
+        compose.onNodeWithText("이전 상세 과제").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("이전 상세 과제").assertIsDisplayed()
         compose.runOnIdle { runBlocking { semesters.repository.select(b) } }
         compose.onNodeWithText("이전 상세 과제").assertDoesNotExist()
@@ -218,7 +225,9 @@ class LearningNavigationUiTest {
         launch()
         compose.runOnIdle { callbacks[0].second(result(11, "만료 전 과제")) }
         click("학습 일정")
-        click("학습 항목 상세 보기", true)
+        show("만료 전 과제")
+        compose.onNodeWithText("만료 전 과제").performClick()
+        compose.waitForIdle()
         val oldEntry = model.currentState().snapshot.entries.single()
         val oldToken = requireNotNull(detail.uiState.value.selection?.token)
         compose.runOnIdle { auth.expire(requireNotNull(auth.state.value.session).generation) }
@@ -254,7 +263,9 @@ class LearningNavigationUiTest {
         launch()
         compose.runOnIdle { callbacks[0].second(result(11, "계정 A 과제")) }
         click("학습 일정")
-        click("학습 항목 상세 보기", true)
+        show("계정 A 과제")
+        compose.onNodeWithText("계정 A 과제").performClick()
+        compose.waitForIdle()
         val token = requireNotNull(detail.uiState.value.selection?.token)
         compose.runOnIdle { auth.expire(requireNotNull(auth.state.value.session).generation) }
         compose.onNodeWithText("학번").assertIsDisplayed()
@@ -270,7 +281,9 @@ class LearningNavigationUiTest {
         compose.onNodeWithTag("learning_detail").assertDoesNotExist()
         compose.runOnIdle { assertNull(detail.currentState(token).entry) }
         click("학습 일정")
-        click("학습 항목 상세 보기", true)
+        show("계정 B 과제")
+        compose.onNodeWithText("계정 B 과제").performClick()
+        compose.waitForIdle()
         val accountBToken = requireNotNull(detail.uiState.value.selection?.token)
         compose.runOnIdle { runBlocking { semesters.repository.select(b) } }
         compose.waitUntil(timeoutMillis = asyncTimeoutMillis) { callbacks.size == 3 }
