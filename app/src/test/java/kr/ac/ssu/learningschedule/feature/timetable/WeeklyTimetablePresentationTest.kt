@@ -110,4 +110,56 @@ class WeeklyTimetablePresentationTest {
         assertEquals(15, weeklyTimetable(rows)!!.days.sumOf { it.classes.size })
         rows.forEach { assertSame(it.observation, resolveTimetableEntry(it.key!!, state, selection, session)!!.observation) }
     }
+    @Test fun subjectColorIndexIsConsistentAcrossRepeatedSessionsAndWrapsPalette() {
+        val rows = entries(
+            row(DayOfWeek.MONDAY, "09:00", "10:30", "컴퓨터비전", "302호"),
+            row(DayOfWeek.TUESDAY, "10:30", "12:00", "HCI", "201호"),
+            row(DayOfWeek.WEDNESDAY, "09:00", "10:30", "Unity VR", "실습실"),
+            row(DayOfWeek.THURSDAY, "11:00", "12:30", "컴퓨터비전", "302호"),
+            row(DayOfWeek.FRIDAY, "13:00", "14:30", "소프트웨어공학", "301호"),
+            row(DayOfWeek.MONDAY, "15:00", "16:30", "미디어제작", "작업실"),
+            row(DayOfWeek.TUESDAY, "15:00", "16:30", "미디어아트", "실습실"),
+            row(DayOfWeek.WEDNESDAY, "15:00", "16:30", "알고리즘", "401호")
+        )
+        assertEquals(0, subjectColorIndex(rows, rows[0]))
+        assertEquals(0, subjectColorIndex(rows, rows[3])) // same subject on Mon & Thu
+        assertEquals(1, subjectColorIndex(rows, rows[1]))
+        assertEquals(2, subjectColorIndex(rows, rows[2]))
+        assertEquals(3, subjectColorIndex(rows, rows[4]))
+        assertEquals(4, subjectColorIndex(rows, rows[5]))
+        assertEquals(5, subjectColorIndex(rows, rows[6]))
+        assertEquals(0, subjectColorIndex(rows, rows[7])) // wraps mod 6
+        assertEquals(0, subjectColorIndex(emptyList(), rows[0]))
+    }
+    @Test fun identicalStartTimesAllocateDistinctLanes() {
+        val rows = entries(
+            row(DayOfWeek.MONDAY, "09:00", "10:30", "과목 A", "101호"),
+            row(DayOfWeek.MONDAY, "09:00", "10:30", "과목 B", "102호"),
+            row(DayOfWeek.MONDAY, "09:00", "10:00", "과목 C", "103호")
+        )
+        val grid = weeklyTimetable(rows)!!
+        val monday = grid.days.first()
+        assertEquals(3, monday.lanes)
+        assertEquals(setOf(0, 1, 2), monday.classes.map { it.lane }.toSet())
+    }
+    @Test fun shortKoreanDayAndProfessorLabelPreserveOriginalFields() {
+        assertEquals(listOf("월", "화", "수", "목", "금", "토", "일"), DayOfWeek.entries.map { it.koreanShortDay() })
+        val withProfessor = TimetableEntry(
+            row(name = "컴퓨터비전").copy(sourceFields = TimetableSourceFields("월", "컴퓨터비전", "홍길동", "302호")),
+            null
+        )
+        val blankProfessor = TimetableEntry(
+            row(name = "컴퓨터비전").copy(sourceFields = TimetableSourceFields("월", "컴퓨터비전", "  ", "302호")),
+            null
+        )
+        assertEquals("홍길동", withProfessor.professorLabel)
+        assertNull(blankProfessor.professorLabel)
+    }
+    @Test fun lastSuccessTimestampFormatsKstForIsoAndFallsBackForRaw() {
+        val formatted = formatTimetableLastSuccess("2026-11-23T04:40:00Z")
+        assertTrue(formatted.contains("11/23 13:40 KST"))
+        assertTrue(formatted.contains("2026-11-23T04:40:00Z"))
+        val raw = formatTimetableLastSuccess("unparsed-time")
+        assertTrue(raw.contains("unparsed-time"))
+    }
 }
