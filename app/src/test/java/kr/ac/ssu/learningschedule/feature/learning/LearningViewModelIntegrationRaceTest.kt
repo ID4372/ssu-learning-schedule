@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -218,11 +219,14 @@ class LearningViewModelIntegrationRaceTest {
     // -------------------------------------------------------------------------
 
     private suspend fun awaitCondition(testScope: TestScope, condition: () -> Boolean) {
+        // Repository mapping runs on Dispatchers.Default, outside the test scheduler.
+        // Thread.yield() in a fixed, tight loop can exhaust the attempt limit on CI
+        // before that background mapping is scheduled, causing a false failure.
         var attempts = 0
-        while (!condition() && attempts < 200) {
+        while (!condition() && attempts < 300) {
             testScope.runCurrent()
             if (condition()) return
-            withContext(Dispatchers.Default) { Thread.yield() }
+            withContext(Dispatchers.Default) { delay(10) }
             attempts += 1
         }
         testScope.runCurrent()
