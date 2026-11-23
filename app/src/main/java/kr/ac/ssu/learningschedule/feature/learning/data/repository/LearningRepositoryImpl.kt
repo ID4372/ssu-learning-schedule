@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,7 @@ class LearningRepositoryImpl(
     private val timeoutMillis: Long = 300_000,
     private val cache: LearningCache? = null,
     private val now: () -> Long = System::currentTimeMillis,
+    private val mappingDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val onCacheCommitted: () -> Unit = {}
 ) : LearningRepository {
     private val mutableState = MutableStateFlow(LearningState())
@@ -162,7 +164,7 @@ class LearningRepositoryImpl(
             waiting.set(false)
         }
         val prepared = try {
-            withContext(Dispatchers.Default) { prepare(context, query, result, previous) }
+            withContext(mappingDispatcher) { prepare(context, query, result, previous) }
         } catch (cancelled: CancellationException) {
             semesters.commitIfCurrent(context) { mutableState.value = previous }
             throw cancelled
