@@ -27,10 +27,23 @@ data class TimetableEntry(val observation: TimetableObservation, val key: Timeta
     val timeLabel: String get() = observation.session?.let { "${it.startTime}–${it.endTime}" }
         ?: "시각 정보 불완전 (원본: ${observation.sourceTime?.takeIf(String::isNotBlank) ?: "정보 없음"})"
     val roomLabel: String get() = observation.classroom?.takeIf(String::isNotBlank) ?: "정보 없음"
+    val professorLabel: String? get() = observation.sourceFields?.professor?.takeIf(String::isNotBlank)
+    val colorGroupKey: String get() = observation.subject?.nameAndSection?.trim()?.takeIf(String::isNotEmpty)
+        ?: title.trim()
     val description: String get() = "$title · $dayLabel · $timeLabel · 강의실 $roomLabel"
 }
 
-fun DayOfWeek.koreanDay(): String = listOf("월", "화", "수", "목", "금", "토", "일")[value - 1] + "요일"
+fun DayOfWeek.koreanDay(): String = koreanShortDay() + "요일"
+
+fun DayOfWeek.koreanShortDay(): String = listOf("월", "화", "수", "목", "금", "토", "일")[value - 1]
+
+/** Deterministic per-snapshot color slot shared between S03 grid blocks and S04 class detail. */
+fun subjectColorIndex(entries: List<TimetableEntry>, target: TimetableEntry, paletteSize: Int = 6): Int {
+    if (paletteSize <= 0) return 0
+    val orderedKeys = entries.map { it.colorGroupKey }.distinct()
+    val index = orderedKeys.indexOf(target.colorGroupKey)
+    return if (index >= 0) index % paletteSize else 0
+}
 
 /** Revalidate on every render, independently of repository observer scheduling. */
 fun visibleTimetable(result: TimetableState, selection: SemesterSelectionState, session: AuthSession?): TimetableState {
