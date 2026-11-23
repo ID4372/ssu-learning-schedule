@@ -52,6 +52,9 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.repository.WidgetSetting
 import kr.ac.ssu.learningschedule.feature.widget.presentation.GlanceWidgetRefreshRequester
 import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidget
 import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuScheduleWidgetReceiver
+import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuWeeklyTimetableWidget
+import kr.ac.ssu.learningschedule.feature.widget.presentation.SsuWeeklyTimetableWidgetReceiver
+import kr.ac.ssu.learningschedule.feature.widget.presentation.WeeklyTimetableWidgetUiState
 import kr.ac.ssu.learningschedule.feature.widget.presentation.WidgetUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -94,6 +97,26 @@ class SsuScheduleWidgetIntegrationTest {
         assertEquals(0, info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD)
         assertTrue(info.minWidth > 0)
         assertTrue(info.minHeight > 0)
+
+        val timetableProvider = providers.firstOrNull { providerInfo ->
+            providerInfo.provider.className == SsuWeeklyTimetableWidgetReceiver::class.java.name
+        }
+        assertNotNull("SsuWeeklyTimetableWidgetReceiver가 별도 AppWidgetProvider로 등록되어야 합니다.", timetableProvider)
+        val ttInfo = requireNotNull(timetableProvider)
+        assertEquals(0, ttInfo.updatePeriodMillis)
+        assertTrue(ttInfo.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0)
+        assertEquals(0, ttInfo.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD)
+        assertTrue(ttInfo.minWidth > 0)
+        assertTrue(ttInfo.minHeight > 0)
+    }
+
+    @Test
+    fun weeklyTimetableWidgetColdUnauthenticatedLoadsLoginRequired() = runBlocking {
+        val widget = SsuWeeklyTimetableWidget()
+        val state = widget.loadWeeklyTimetableUiState(context)
+
+        assertTrue(state is WeeklyTimetableWidgetUiState.LoginRequired)
+        assertEquals("로그인 필요", state.statusHeadline)
     }
 
     @Test

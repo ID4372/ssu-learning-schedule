@@ -1,5 +1,8 @@
 package kr.ac.ssu.learningschedule.feature.widget.presentation
 
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.AppThemePreference
+import kr.ac.ssu.learningschedule.core.preferences.domain.model.DeadlineHealthBarPolicy
+import kr.ac.ssu.learningschedule.core.preferences.domain.policy.DeadlineHealthEvaluation
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetClassTargetRef
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkScope
 import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDisplaySettings
@@ -79,7 +82,11 @@ sealed interface WidgetUiState {
         val lastSyncedText: String? = null,
         val displaySettings: WidgetDisplaySettings = WidgetDisplaySettings.DEFAULT,
         val settingsReadError: WidgetSettingsReadError? = null,
-        val deepLinkScope: WidgetDeepLinkScope? = null
+        val deepLinkScope: WidgetDeepLinkScope? = null,
+        val shortDateHeaderText: String? = null,
+        val longDateHeaderText: String? = null,
+        val themePreference: AppThemePreference = AppThemePreference.SYSTEM,
+        val deadlinePolicy: DeadlineHealthBarPolicy = DeadlineHealthBarPolicy.DEFAULT
     ) : WidgetUiState {
         override val statusHeadline: String = when {
             hasSyncWarning -> "일부 정보 갱신 실패"
@@ -154,7 +161,10 @@ data class WidgetLearningItemUi(
     val title: String,
     val subjectName: String,
     val typeLabel: String,
-    val dueAtText: String
+    val dueAtText: String,
+    val deadlineHealth: DeadlineHealthEvaluation? = null,
+    val remainingLabel: String? = null,
+    val compactRemainingLabel: String? = null
 ) {
     override fun toString(): String = "WidgetLearningItemUi(redacted)"
 }

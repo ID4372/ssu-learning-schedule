@@ -71,6 +71,14 @@ sealed interface WidgetDeepLinkRequest {
     ) : WidgetDeepLinkRequest {
         override fun toString(): String = "WidgetDeepLinkRequest.LearningList(redacted)"
     }
+
+    data class Timetable(
+        override val ownerKey: String,
+        override val lmsTermId: Int,
+        override val requestId: String
+    ) : WidgetDeepLinkRequest {
+        override fun toString(): String = "WidgetDeepLinkRequest.Timetable(redacted)"
+    }
 }
 
 sealed interface WidgetDeepLinkParseResult {
