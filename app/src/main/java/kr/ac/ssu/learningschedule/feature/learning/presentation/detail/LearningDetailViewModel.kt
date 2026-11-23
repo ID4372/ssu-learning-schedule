@@ -3,6 +3,7 @@ package kr.ac.ssu.learningschedule.feature.learning.presentation.detail
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import java.util.UUID
 import java.security.MessageDigest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +28,8 @@ class LearningDetailSelection(val token: String, val session: AuthSession, val t
 class LearningDetailUiState(val selection: LearningDetailSelection? = null,
     val entry: LearningEntry? = null, val snapshot: LearningState = LearningState(),
     val message: String = "선택한 학습 항목이 없습니다.", val canRefresh: Boolean = false,
-    val link: LearningItemLink = LearningItemLink.Unavailable("학습 항목을 선택해 주세요."))
+    val link: LearningItemLink = LearningItemLink.Unavailable("학습 항목을 선택해 주세요."),
+    val semesterLabel: String? = null, val now: Instant = Instant.EPOCH)
 
 internal fun validLearningIdentity(entry: LearningEntry): Boolean {
     val parts = entry.sourceKey?.split(':') ?: return false
@@ -71,7 +73,8 @@ internal fun learningDetailState(current: LearningListUiState, selected: Learnin
         LearningItemLink.Unavailable("원본 항목 정보를 확인 중이거나 조회가 불완전하여 연결할 수 없습니다. 다시 조회해 주세요.")
     } else ResolveLearningItemLinkUseCase()(entry)
     return LearningDetailUiState(selected, entry, snapshot, message,
-        snapshot.status != LearningStatus.LOADING, link)
+        snapshot.status != LearningStatus.LOADING, link,
+        semesterLabel = scope.selected.displayName, now = current.now)
 }
 
 class LearningDetailViewModel(private val list: LearningListViewModel,

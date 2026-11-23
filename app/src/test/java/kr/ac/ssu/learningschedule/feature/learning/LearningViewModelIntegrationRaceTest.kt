@@ -3,6 +3,7 @@ package kr.ac.ssu.learningschedule.feature.learning
 import androidx.lifecycle.viewModelScope
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -16,7 +17,6 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
 import kr.ac.ssu.learningschedule.core.datastore.SelectedSemesterStore
 import kr.ac.ssu.learningschedule.core.sync.CacheScope
 import kr.ac.ssu.learningschedule.feature.account.data.integration.AuthDataSource
@@ -63,7 +63,7 @@ class LearningViewModelIntegrationRaceTest {
         Dispatchers.setMain(dispatcher)
         try {
             runTest(dispatcher, timeout = 10.seconds) {
-                val env = RealLearningEnvironment(backgroundScope)
+                val env = RealLearningEnvironment(backgroundScope, dispatcher)
                 env.loginAndSelect(this, "synthetic-A", termA)
                 val viewModel = LearningListViewModel(env.learningRepository, env.semesterRepository, env.authRepository)
                 runCurrent()
@@ -108,7 +108,7 @@ class LearningViewModelIntegrationRaceTest {
         Dispatchers.setMain(dispatcher)
         try {
             runTest(dispatcher, timeout = 10.seconds) {
-                val env = RealLearningEnvironment(backgroundScope)
+                val env = RealLearningEnvironment(backgroundScope, dispatcher)
                 env.loginAndSelect(this, "synthetic-A", termA)
                 val viewModel = LearningListViewModel(env.learningRepository, env.semesterRepository, env.authRepository)
                 runCurrent()
@@ -150,7 +150,7 @@ class LearningViewModelIntegrationRaceTest {
         Dispatchers.setMain(dispatcher)
         try {
             runTest(dispatcher, timeout = 10.seconds) {
-                val env = RealLearningEnvironment(backgroundScope)
+                val env = RealLearningEnvironment(backgroundScope, dispatcher)
                 env.loginAndSelect(this, "synthetic-A", termA)
                 val viewModel = LearningListViewModel(env.learningRepository, env.semesterRepository, env.authRepository)
                 runCurrent()
@@ -174,7 +174,7 @@ class LearningViewModelIntegrationRaceTest {
     @Test
     fun deterministicRepeatedStress_interleavedAccountAndSemesterSwitchesNeverLeakPreviousUser() =
         runTest(timeout = 15.seconds) {
-            val env = RealLearningEnvironment(backgroundScope)
+            val env = RealLearningEnvironment(backgroundScope, StandardTestDispatcher(testScheduler))
             repeat(20) { iteration ->
                 val userA = "synthetic-A-$iteration"
                 val userB = "synthetic-B-$iteration"
@@ -217,15 +217,13 @@ class LearningViewModelIntegrationRaceTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private suspend fun awaitCondition(testScope: TestScope, condition: () -> Boolean) {
-        var attempts = 0
-        while (!condition() && attempts < 200) {
+    private fun awaitCondition(testScope: TestScope, condition: () -> Boolean) {
+        // Both the ViewModel and the repository mapping now use the virtual-time scheduler.
+        // No wall-clock spin/yield is needed; a failing condition is a genuine test failure.
+        repeat(20) {
             testScope.runCurrent()
             if (condition()) return
-            withContext(Dispatchers.Default) { Thread.yield() }
-            attempts += 1
         }
-        testScope.runCurrent()
         assertTrue("조건이 제한 횟수 안에 충족되지 않았습니다.", condition())
     }
 
@@ -289,7 +287,7 @@ class LearningViewModelIntegrationRaceTest {
         }
     }
 
-    private inner class RealLearningEnvironment(scope: CoroutineScope) {
+    private inner class RealLearningEnvironment(scope: CoroutineScope, mappingDispatcher: CoroutineDispatcher) {
         val cache = MemoryLearningCache()
         val calls = mutableListOf<CapturedCall>()
         var activeCalls = 0
@@ -353,6 +351,7 @@ class LearningViewModelIntegrationRaceTest {
                 },
                 scope = scope,
                 cache = cache,
+                mappingDispatcher = mappingDispatcher,
                 now = { logicalClock += 1_000L; logicalClock }
             )
         }

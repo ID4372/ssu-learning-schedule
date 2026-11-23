@@ -50,9 +50,33 @@ class LoginViewModelTest {
         assertFalse(messages.contains(null))
     }
 
+    @Test fun blankInputSetsValidationErrorAndDuplicateLoginWhileLoadingIsIgnored() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val source = FakeSource()
+        val repository = AuthRepositoryImpl(source)
+        val model = LoginViewModel(repository)
+        try {
+            model.login("   ", "")
+            runCurrent()
+            assertEquals("학번과 비밀번호를 입력해 주세요.", model.uiState.value.message)
+            assertEquals(0, source.loginCalls)
+
+            model.login("synthetic-student", "synthetic-password")
+            model.login("synthetic-student", "synthetic-password")
+            runCurrent()
+            assertTrue(model.uiState.value.isLoading)
+            assertEquals(1, source.loginCalls)
+        } finally {
+            model.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class FakeSource : AuthDataSource {
+        var loginCalls = 0
         lateinit var callback: (AuthFailure?) -> Unit
         override fun login(studentNumber: String, password: String, completion: (AuthFailure?) -> Unit) {
+            loginCalls += 1
             callback = completion
         }
         override fun logout(completion: (Boolean) -> Unit) = completion(true)

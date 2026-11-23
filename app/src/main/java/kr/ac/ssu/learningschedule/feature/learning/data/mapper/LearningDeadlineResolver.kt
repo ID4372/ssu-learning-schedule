@@ -23,7 +23,7 @@ object LearningDeadlineResolver {
         return due
     }
 
-    private fun parseExplicitOffset(value: String?): Instant? {
+    fun parseExplicitOffset(value: String?): Instant? {
         if (value == null) return null
         return try {
             OffsetDateTime.parse(value, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()

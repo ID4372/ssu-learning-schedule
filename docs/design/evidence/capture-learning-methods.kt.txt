@@ -1,0 +1,11 @@
+    @Test fun captureDesign() {
+        compose.setContent { kr.ac.ssu.learningschedule.app.theme.SsuScheduleTheme {
+            androidx.compose.material3.Surface { LearningListContent(ui(LearningStatus.READY, listOf(row(10, 1), row(20, 2))), {}) }
+        } }
+        compose.waitForIdle()
+        val dir = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "ui-design")
+        dir.mkdirs()
+        java.io.File(dir, "S05-learning-content-light.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }

@@ -66,15 +66,17 @@ class M53SourceValidationAndSecurityTest {
     // 1. 요일 파서 및 시간표 필드 변환
 
     @Test
-    fun packagedLmsApi1613StillExhibitsEmptyDayNameFallbackDefectD2() {
-        // 배포 중인 io.github.chlwhdtn03:lms:1.6.13의 D2 결함이 미패치 상태임을 입증한다.
-        // 향후 패치된 upstream 버전(예: 1.6.14+)으로 교체 시 이 테스트가 실패하여 패치 반영을 감지한다.
-        assertEquals(ApiDayOfWeek.MONDAY, ApiDayOfWeek.fromKoreanName(""))
-        assertEquals(ApiDayOfWeek.MONDAY, ApiDayOfWeek.fromKoreanName("   "))
+    fun patchedLmsApiFixesEmptyDayNameFallbackDefectD2() {
+        // 패치된 로컬 :lms-api 모듈(Apache-2.0 io.github.chlwhdtn03:lms:1.6.13 기반)에서
+        // D2 결함(빈 문자열/공백의 MONDAY 오변환)과 복수 요일 오인식이 해소되었음을 검증한다.
+        assertNull(ApiDayOfWeek.fromKoreanName(""))
+        assertNull(ApiDayOfWeek.fromKoreanName("   "))
         assertEquals(ApiDayOfWeek.FRIDAY, ApiDayOfWeek.fromKoreanName("금요일"))
         assertEquals(ApiDayOfWeek.FRIDAY, ApiDayOfWeek.fromKoreanName("금"))
         assertNull(ApiDayOfWeek.fromKoreanName("Friday"))
         assertNull(ApiDayOfWeek.fromKoreanName("금(Fri)"))
+        assertNull(ApiDayOfWeek.fromKoreanName("월/수"))
+        assertNull(ApiDayOfWeek.fromKoreanName("월요일/수요일"))
     }
 
     @Test

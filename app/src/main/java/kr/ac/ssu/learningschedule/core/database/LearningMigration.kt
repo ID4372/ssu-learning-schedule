@@ -12,3 +12,11 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_learning_items_subjectId ON learning_items(subjectId)")
     }
 }
+
+/** Additive v3 -> v4: preserve existing cached learning items while storing unlockAt and description. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE learning_items ADD COLUMN unlockAt TEXT")
+        db.execSQL("ALTER TABLE learning_items ADD COLUMN description TEXT")
+    }
+}

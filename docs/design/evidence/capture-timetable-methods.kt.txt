@@ -1,0 +1,24 @@
+    private fun designCapture(name: String) {
+        compose.waitForIdle()
+        val dir = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "ui-design")
+        dir.mkdirs()
+        File(dir, name + ".png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+    @Test fun captureDesign() {
+        prepare()
+        compose.setContent { SsuScheduleTheme {
+            kr.ac.ssu.learningschedule.app.navigation.AuthenticatedNavHost(
+                semesters.model, { auth.logout() }, model,
+                java.time.Clock.fixed(java.time.Instant.parse("2026-11-15T22:20:00Z"), java.time.ZoneOffset.UTC), notices)
+        } }
+        compose.onNodeWithText("주간 시간표 보기").assertExists()
+        designCapture("S02-home-light")
+        compose.onNode(hasText("주간 시간표 보기") and hasClickAction()).performScrollTo().performClick()
+        designCapture("S03-timetable-top-light")
+        compose.onNode(hasText("합성 수업 14") and hasClickAction()).performScrollTo()
+        designCapture("S03-timetable-grid-light")
+        compose.onNode(hasText("합성 수업 14") and hasClickAction()).performClick()
+        designCapture("S04-class-detail-light")
+    }

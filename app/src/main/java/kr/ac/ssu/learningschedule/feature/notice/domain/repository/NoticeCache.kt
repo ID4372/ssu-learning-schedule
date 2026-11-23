@@ -17,6 +17,9 @@ interface NoticeCache {
 }
 
 internal fun encodeNoticeKey(vararg fields: String): String = fields.joinToString("") { "${it.length}:$it" }
-internal val NoticeScope.cacheKey: String get() = encodeNoticeKey(
-    "public-notice-v1", source, if (category == null) "all" else "category", category.orEmpty(), page.toString())
+internal val NoticeScope.cacheKey: String get() = if (keyword == null) {
+    encodeNoticeKey("public-notice-v1", source, if (category == null) "all" else "category", category.orEmpty(), page.toString())
+} else {
+    encodeNoticeKey("public-notice-v1", source, if (category == null) "all" else "category", category.orEmpty(), page.toString(), "keyword", keyword)
+}
 internal val NoticeKey.cacheKey: String get() = encodeNoticeKey(origin, department, originalUrl)

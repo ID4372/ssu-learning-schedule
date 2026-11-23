@@ -110,7 +110,7 @@ class RoomNoticeCacheTest {
     @Test fun processDatabaseReopenRestoresNoticeAndFailureMetadata() = runBlocking {
         val name = "m3-2-reopen.db"
         context.deleteDatabase(name)
-        fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+        fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
         try {
             open().useDatabase { database ->
                 val stored = RoomNoticeCache(database)
@@ -139,7 +139,7 @@ class RoomNoticeCacheTest {
         }
         migration.runMigrationsAndValidate(name, 2, true, MIGRATION_1_2).close()
         try {
-            Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().useDatabase { migrated ->
+            Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().useDatabase { migrated ->
                 val old = migrated.timetableDao().read("personal")!!
                 assertEquals(12345L, old.metadata.succeededAt)
                 assertEquals("subject", old.subjects.single().id)

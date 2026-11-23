@@ -5,10 +5,11 @@ import kr.ac.ssu.learningschedule.core.domain.model.Notice
 import kr.ac.ssu.learningschedule.core.domain.model.NoticeCategory
 
 /** Technical query/identity envelopes keep the seven confirmed business models unchanged. */
-data class NoticeScope(val page: Int = 1, val category: String? = null) {
+data class NoticeScope(val page: Int = 1, val category: String? = null, val keyword: String? = null) {
     init {
         require(page >= 1)
         require(category == null || category.isNotBlank())
+        require(keyword == null || keyword.isNotBlank())
     }
     val source: String get() = "scatch.ssu.ac.kr"
 }

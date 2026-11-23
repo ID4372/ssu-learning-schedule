@@ -18,6 +18,13 @@ sealed interface NoticeRequest {
             require(category == null || category.isNotBlank())
         }
     }
+    data class Search(val keyword: String, val page: Int = 1, val category: String? = null) : NoticeRequest {
+        init {
+            require(keyword.isNotBlank())
+            require(page >= 1)
+            require(category == null || category.isNotBlank())
+        }
+    }
     data object Categories : NoticeRequest
 }
 
@@ -65,6 +72,16 @@ class PublicNoticeClient internal constructor(engine: HttpClientEngine) : Notice
                     "&category=" + URLEncoder.encode(category, "UTF-8")
                 }
                 "$base?page=${request.page}$suffix"
+            }
+            is NoticeRequest.Search -> {
+                val keyword = URLEncoder.encode(request.keyword, "UTF-8")
+                val category = request.category
+                val suffix = if (category == null) {
+                    ""
+                } else {
+                    "&category=" + URLEncoder.encode(category, "UTF-8")
+                }
+                "$base/search?keyword=$keyword&page=${request.page}$suffix"
             }
         }
     }

@@ -320,10 +320,17 @@ internal fun AuthenticatedNavHost(
                     composable(AppDestination.SETTINGS.route) {
                         val widgetSettingsModel = settingsViewModel ?: appSettingsViewModel()
                         val widgetSettingsState by widgetSettingsModel.uiState.collectAsStateWithLifecycle()
+                        val appPreferencesState by widgetSettingsModel.appPreferencesUiState.collectAsStateWithLifecycle()
                         SettingsScreen(
                             uiState = uiState,
                             onRefresh = model::refresh,
                             onApply = model::select,
+                            appPreferencesState = appPreferencesState,
+                            onSelectTheme = widgetSettingsModel::onThemeSelected,
+                            onSelectUrgentHours = widgetSettingsModel::onUrgentThresholdSelected,
+                            onSelectWarningHours = widgetSettingsModel::onWarningThresholdSelected,
+                            onSelectMaxDurationHours = widgetSettingsModel::onMaxDurationSelected,
+                            onResetDeadlinePolicy = widgetSettingsModel::onResetDeadlinePolicy,
                             widgetSettingsState = widgetSettingsState,
                             onToggleWidgetClasses = widgetSettingsModel::onShowClassesChanged,
                             onToggleWidgetLearning = widgetSettingsModel::onShowLearningChanged,
@@ -422,7 +429,9 @@ internal fun appSettingsViewModel(): SettingsViewModel {
                 require(modelClass.isAssignableFrom(SettingsViewModel::class.java))
                 return SettingsViewModel(
                     repository = application.widgetSettingsRepository,
-                    saveWidgetDisplaySettings = application.saveWidgetDisplaySettingsUseCase
+                    saveWidgetDisplaySettings = application.saveWidgetDisplaySettingsUseCase,
+                    appPreferencesRepository = application.appPreferencesRepository,
+                    saveAppPreferences = application.saveAppPreferencesUseCase
                 ) as T
             }
         }

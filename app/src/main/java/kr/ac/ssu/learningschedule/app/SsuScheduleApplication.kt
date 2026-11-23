@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
+import kr.ac.ssu.learningschedule.core.database.MIGRATION_3_4
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_1_2
 import kr.ac.ssu.learningschedule.core.integration.notice.PublicNoticeClient
 import kr.ac.ssu.learningschedule.feature.notice.data.cache.RoomNoticeCache
@@ -22,10 +23,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kr.ac.ssu.learningschedule.core.datastore.AppPreferencesCorruptionTracker
+import kr.ac.ssu.learningschedule.core.datastore.DataStoreAppPreferencesStore
 import kr.ac.ssu.learningschedule.core.datastore.DataStoreSelectedSemesterStore
 import kr.ac.ssu.learningschedule.core.datastore.DataStoreWidgetPreferencesStore
 import kr.ac.ssu.learningschedule.core.datastore.WidgetPreferencesCorruptionTracker
+import kr.ac.ssu.learningschedule.core.datastore.appPreferencesCorruptionHandler
 import kr.ac.ssu.learningschedule.core.datastore.widgetPreferencesCorruptionHandler
+import kr.ac.ssu.learningschedule.core.preferences.data.repository.AppPreferencesRepositoryImpl
+import kr.ac.ssu.learningschedule.core.preferences.domain.repository.AppPreferencesRepository
+import kr.ac.ssu.learningschedule.core.preferences.domain.usecase.SaveAppPreferencesUseCase
 import kr.ac.ssu.learningschedule.core.integration.lms.DefaultLmsGateway
 import kr.ac.ssu.learningschedule.feature.account.data.integration.LmsAuthDataSource
 import kr.ac.ssu.learningschedule.feature.account.data.repository.AuthRepositoryImpl
@@ -60,6 +67,12 @@ private val Application.widgetDisplaySettingsDataStore by preferencesDataStore(
     name = DataStoreWidgetPreferencesStore.DATASTORE_NAME,
     corruptionHandler = widgetPreferencesCorruptionHandler(widgetSettingsCorruptionTracker)
 )
+private val appPreferencesCorruptionTracker = AppPreferencesCorruptionTracker()
+// 테마 및 마감 체력바 기준 등 비민감 공통 UI 설정을 학기/위젯 설정과 독립된 DataStore 파일로 분리한다.
+private val Application.appUserPreferencesDataStore by preferencesDataStore(
+    name = DataStoreAppPreferencesStore.DATASTORE_NAME,
+    corruptionHandler = appPreferencesCorruptionHandler(appPreferencesCorruptionTracker)
+)
 
 class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -68,7 +81,7 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     }
     private val database by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     }
     val noticeRepository: NoticeRepository by lazy {
         NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))
@@ -112,6 +125,20 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
                 dataStore = widgetDisplaySettingsDataStore,
                 corruptionTracker = widgetSettingsCorruptionTracker
             )
+        )
+    }
+    override val appPreferencesRepository: AppPreferencesRepository by lazy {
+        AppPreferencesRepositoryImpl(
+            DataStoreAppPreferencesStore(
+                dataStore = appUserPreferencesDataStore,
+                corruptionTracker = appPreferencesCorruptionTracker
+            )
+        )
+    }
+    val saveAppPreferencesUseCase: SaveAppPreferencesUseCase by lazy {
+        SaveAppPreferencesUseCase(
+            repository = appPreferencesRepository,
+            refreshRequester = widgetRefreshCoordinator
         )
     }
     private val glanceWidgetRefreshRequester by lazy {

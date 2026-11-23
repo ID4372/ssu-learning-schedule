@@ -1,0 +1,25 @@
+LMS-API (patched local module for ssu-learning-schedule)
+
+Original work:
+  Project: chlwhdtn03/LMS-API
+  Author: CHOI JONGSU (chlwhdtn03)
+  Repository: https://github.com/chlwhdtn03/LMS-API
+  Base Version: 1.6.13 (commit 3e8b98685322ba03fc5c32693e8745cef8af6ff9)
+  Artifact: io.github.chlwhdtn03:lms-android:1.6.13-sources.jar
+  License: Apache License, Version 2.0
+
+Notice of Modifications (per Apache License 2.0, Section 4(b)):
+  The following files were modified from upstream 1.6.13 to fix timetable
+  day-of-week parser defects (D1-D4) and silent row omission (R3):
+  1. src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
+     - Guard DayOfWeek.fromKoreanName against empty/blank, partial, and
+       multi-day inputs (D2).
+     - Add TimetableDayParseFailureReason and TimetableParseException (D4).
+  2. src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
+     - Remove hardcoded defaults table and silent DayOfWeek.MONDAY fallback (D1).
+     - Fix header extraction using match.range.first, thead/tr scoping,
+       cc attribute mapping, and SmartTable ct="ST" fallback slicing (D3).
+     - Validate column alignment, missing/unsupported/duplicate headers via
+       TimetableParseException (D1, D3, D4).
+     - Preserve timetable rows whose cc="0" period cell is missing/blank
+       without guessing period text (R3).
