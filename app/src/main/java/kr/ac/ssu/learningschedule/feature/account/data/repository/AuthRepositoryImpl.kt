@@ -17,8 +17,8 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
  */
 class AuthRepositoryImpl(
     private val source: AuthDataSource,
-    private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) },
-    private val pendingLogoutCheckpoint: PendingLogoutCheckpoint = NoOpPendingLogoutCheckpoint
+    private val pendingLogoutCheckpoint: PendingLogoutCheckpoint = NoOpPendingLogoutCheckpoint,
+    private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) }
 ) : AuthRepository {
     private val lock = Any()
     private val mutableState = MutableStateFlow(AuthState())
