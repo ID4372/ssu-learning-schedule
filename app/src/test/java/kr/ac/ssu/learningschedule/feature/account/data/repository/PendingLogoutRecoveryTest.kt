@@ -132,11 +132,166 @@ class PendingLogoutRecoveryTest {
         assertFalse(repository.state.value.isCleaningUp)
     }
 
+    @Test
+    fun failedInitialCheckpointCommitBlocksAllCleanupAndNewLoginsUntilRetry() {
+        val disk = MemoryCheckpoint().apply { failWrite = true }
+        val source = ImmediateSource()
+        var localCleanups = 0
+        val repository = AuthRepositoryImpl(
+            source = source,
+            clearPersonalData = { localCleanups++; it(true) },
+            pendingLogoutCheckpoint = disk
+        )
+        repository.login("synthetic-A", "synthetic-password")
+        assertEquals(AuthStatus.AUTHENTICATED, repository.state.value.status)
+
+        repository.logout()
+        assertEquals(AuthStatus.SIGNED_OUT, repository.state.value.status)
+        assertNull(repository.state.value.session)
+        assertTrue(repository.state.value.isCleaningUp)
+        assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
+        assertFalse(disk.pending)
+        assertEquals(0, source.logoutCalls)
+        assertEquals(0, localCleanups)
+
+        repository.login("synthetic-B", "synthetic-password")
+        assertEquals(1, source.loginCalls) // No login while the checkpoint is not durable.
+        assertEquals(0, source.logoutCalls)
+        assertEquals(0, localCleanups)
+
+        disk.failWrite = false
+        repository.logout() // Retry from the existing cleanup barrier.
+        assertEquals(1, source.logoutCalls)
+        assertEquals(1, localCleanups)
+        assertFalse(repository.state.value.isCleaningUp)
+        assertFalse(disk.pending)
+        repository.login("synthetic-B", "synthetic-password")
+        assertEquals(2, source.loginCalls)
+    }
+
+    @Test
+    fun throwingCheckpointCommitAlsoFailsClosed() {
+        val disk = MemoryCheckpoint().apply { throwOnWrite = true }
+        val source = ImmediateSource()
+        var localCleanups = 0
+        val repository = AuthRepositoryImpl(
+            source = source,
+            clearPersonalData = { localCleanups++; it(true) },
+            pendingLogoutCheckpoint = disk
+        )
+        repository.logout()
+        assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
+        assertTrue(repository.state.value.isCleaningUp)
+        assertEquals(0, source.logoutCalls)
+        assertEquals(0, localCleanups)
+
+        disk.throwOnWrite = false
+        repository.logout()
+        assertEquals(1, source.logoutCalls)
+        assertEquals(1, localCleanups)
+        assertFalse(repository.state.value.isCleaningUp)
+    }
+
+    @Test
+    fun checkpointReadErrorAtColdStartRequiresSuccessfulCommitBeforeRecovery() {
+        val disk = MemoryCheckpoint().apply { failRead = true; failWrite = true }
+        val source = ImmediateSource()
+        var localCleanups = 0
+        val repository = AuthRepositoryImpl(
+            source = source,
+            clearPersonalData = { localCleanups++; it(true) },
+            pendingLogoutCheckpoint = disk
+        )
+        assertEquals(AuthStatus.SIGNED_OUT, repository.state.value.status)
+        assertTrue(repository.state.value.isCleaningUp)
+        repository.resumeInterruptedCleanup()
+        assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
+        assertEquals(0, source.logoutCalls)
+        assertEquals(0, localCleanups)
+
+        disk.failRead = false
+        disk.failWrite = false
+        repository.logout()
+        assertEquals(0, source.logoutCalls) // No stale LMS session exists after process death.
+        assertEquals(1, localCleanups)
+        assertFalse(repository.state.value.isCleaningUp)
+    }
+
+    @Test
+    fun localCleanupFailureRetriesLocallyWithoutRepeatingSuccessfulLmsLogout() {
+        val disk = MemoryCheckpoint()
+        val source = ImmediateSource()
+        var localCleanups = 0
+        val repository = AuthRepositoryImpl(
+            source = source,
+            clearPersonalData = {
+                localCleanups++
+                it(localCleanups >= 2)
+            },
+            pendingLogoutCheckpoint = disk
+        )
+        repository.login("synthetic-A", "synthetic-password")
+        repository.logout()
+        assertEquals(1, source.logoutCalls)
+        assertEquals(1, localCleanups)
+        assertTrue(repository.state.value.isCleaningUp)
+        assertTrue(disk.pending)
+
+        repository.logout()
+        assertEquals(1, source.logoutCalls) // The remote session was already invalidated.
+        assertEquals(2, localCleanups)
+        assertFalse(repository.state.value.isCleaningUp)
+        assertFalse(disk.pending)
+    }
+
+    @Test
+    fun failedLoginAlsoRequiresDurableMarkerBeforeCleanup() {
+        val disk = MemoryCheckpoint().apply { failWrite = true }
+        var logouts = 0
+        val source = object : AuthDataSource {
+            override fun login(studentNumber: String, password: String, completion: (AuthFailure?) -> Unit) {
+                completion(AuthFailure.REJECTED)
+            }
+            override fun logout(completion: (Boolean) -> Unit) {
+                logouts++
+                completion(true)
+            }
+        }
+        var localCleanups = 0
+        val repository = AuthRepositoryImpl(
+            source = source,
+            clearPersonalData = { localCleanups++; it(true) },
+            pendingLogoutCheckpoint = disk
+        )
+        repository.login("synthetic-A", "synthetic-password")
+        assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
+        assertTrue(repository.state.value.isCleaningUp)
+        assertEquals(0, logouts)
+        assertEquals(0, localCleanups)
+
+        disk.failWrite = false
+        repository.logout()
+        assertEquals(1, logouts)
+        assertEquals(1, localCleanups)
+        assertFalse(repository.state.value.isCleaningUp)
+    }
+
     private class MemoryCheckpoint(initialPending: Boolean = false) : PendingLogoutCheckpoint {
         var pending = initialPending
         var failErase = false
-        override fun isPending(): Boolean = pending
-        override fun markPending(): Boolean { pending = true; return true }
+        var failRead = false
+        var failWrite = false
+        var throwOnWrite = false
+        override fun isPending(): Boolean {
+            if (failRead) throw IllegalStateException("synthetic read failure")
+            return pending
+        }
+        override fun markPending(): Boolean {
+            if (throwOnWrite) throw IllegalStateException("synthetic commit failure")
+            if (failWrite) return false
+            pending = true
+            return true
+        }
         override fun clearPending(): Boolean {
             if (failErase) return false
             pending = false
