@@ -81,8 +81,9 @@ class PendingLogoutRecoveryTest {
         assertTrue(repository.state.value.isCleaningUp)
         assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
 
-        repository.login("synthetic-A", "synthetic-password") // retries cleanup, not authentication
+        repository.logout() // LoginScreen retry button invokes logout; retry local only.
         assertEquals(0, newSource.loginCalls)
+        assertEquals(0, newSource.logoutCalls)
         assertFalse(repository.state.value.isCleaningUp)
         assertFalse(diskCheckpoint.pending)
         assertEquals(2, attempts)
@@ -106,7 +107,7 @@ class PendingLogoutRecoveryTest {
         assertTrue(diskCheckpoint.pending)
         assertEquals(AuthFailure.CLEANUP, repository.state.value.failure)
         diskCheckpoint.failErase = false
-        repository.login("synthetic-A", "synthetic-password")
+        repository.logout() // Retry button must bypass a non-existent post-reboot LMS session.
         assertEquals(0, newSource.loginCalls)
         assertFalse(repository.state.value.isCleaningUp)
         repository.login("synthetic-A", "synthetic-password")
