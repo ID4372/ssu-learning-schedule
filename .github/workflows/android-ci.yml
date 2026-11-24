@@ -140,13 +140,20 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
           # API 24+ emulator enforces a 6 GiB userdata minimum regardless of
           # a smaller disk-size input. Clear unused runner toolchains before boot.
           disk-size: 6G
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
           emulator-boot-timeout: 900
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace --console=plain --max-workers=1
+          script: |
+            # Let Android system services settle before input-injection UI tests.
+            # Preserve failures and report the native focus rather than dismissing ANR dialogs.
+            sleep 25
+            adb shell dumpsys window | grep 'mCurrentFocus=' || true
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace --console=plain --max-workers=1
 
       - name: Upload Android instrumentation results
         if: ${{ !cancelled() }}

@@ -150,7 +150,8 @@ class NoticeListUiTest {
         awaitState { it.notices.isNotEmpty() }
         scrollToText(title).assertIsDisplayed().assertHasClickAction()
         scrollToText("게시 2026-11-19 · SCATCH · 학생팀").assertIsDisplayed()
-        scrollToText("게시일 최신순").assertIsSelected()
+        // V3.1 renders a read-only sorting label rather than a selectable option.
+        scrollToText("게시일 최신순").assertIsDisplayed()
         scrollToText("지원 출처 · SCATCH (scatch.ssu.ac.kr)").assertIsDisplayed()
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val output = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "s07-v31-dark-compact.png")

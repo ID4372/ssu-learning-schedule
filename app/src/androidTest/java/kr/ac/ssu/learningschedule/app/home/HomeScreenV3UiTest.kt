@@ -72,7 +72,7 @@ class HomeScreenV3UiTest {
 
     private fun classEntry(id: String, title: String, start: String, end: String, room: String?): TimetableEntry {
         val subject = Subject(title)
-        val session = ClassSession(subject, DayOfWeek.MONDAY, room ?: "", LocalTime.parse(start), LocalTime.parse(end))
+        val session = ClassSession(subject, DayOfWeek.MONDAY, room ?: "정보 없음", LocalTime.parse(start), LocalTime.parse(end))
         return TimetableEntry(
             observation = TimetableObservation(subject, title, DayOfWeek.MONDAY, null, null, null, room, session),
             key = TimetableClassKey(AuthSession("synthetic", 1), 11, 1, 2026, "2학기", "snap", id)
