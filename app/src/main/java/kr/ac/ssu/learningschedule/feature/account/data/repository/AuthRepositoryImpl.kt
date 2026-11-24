@@ -77,6 +77,12 @@ class AuthRepositoryImpl(
     }
 
     override fun logout() {
+        // The login screen's "retry cleanup" button calls logout(). After a process
+        // restart there is no LMS session, so retry only local disk cleanup.
+        if (interruptedAtStartup && mutableState.value.isCleaningUp) {
+            resumeInterruptedCleanup()
+            return
+        }
         invalidate(null, null)
     }
 
