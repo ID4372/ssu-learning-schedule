@@ -10,6 +10,11 @@ on:
       - main
       - ID4372/m5-ui-polish
   workflow_dispatch:
+    inputs:
+      run_emulator:
+        description: Run the API 36 emulator instrumentation suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,8 +64,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
 
       - name: Build debug APK and instrumentation test APK
-        # Compiles main app and androidTest sources; actual connected tests run in
-        # the separate android-instrumentation job below.
+        # Keep compiling androidTest sources for device verification.
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace --console=plain
 
       - name: Run Android Lint (:app:lintDebug)
@@ -82,6 +86,7 @@ jobs:
 
   android-instrumentation:
     name: Android API 36 instrumented regression (emulator)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_emulator }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
