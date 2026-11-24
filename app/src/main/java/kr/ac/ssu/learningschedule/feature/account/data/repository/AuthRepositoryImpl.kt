@@ -174,7 +174,11 @@ class AuthRepositoryImpl(
             val current = mutableState.value
             mutableState.value = current.copy(
                 isCleaningUp = !durableSuccess,
-                failure = if (durableSuccess) current.failure else AuthFailure.CLEANUP
+                failure = when {
+                    !durableSuccess -> AuthFailure.CLEANUP
+                    current.failure == AuthFailure.CLEANUP -> null
+                    else -> current.failure
+                }
             )
         }
     }
