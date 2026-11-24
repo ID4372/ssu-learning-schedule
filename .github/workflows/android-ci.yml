@@ -106,6 +106,22 @@ jobs:
         with:
           cache-read-only: true
 
+      - name: Reclaim unused hosted-runner toolchains for API 36 emulator
+        run: |
+          # Android, Gradle and JDK 17 are needed; .NET, GHC and PowerShell are not.
+          # API 24+ emulator raises userdata to at least 6 GiB on first boot,
+          # requiring ~7.4 GB of free disk even when the AVD asks for 4G.
+          echo "Before cleanup:"
+          df -h "$HOME"
+          for unused in /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/local/.ghcup; do
+            if [ -d "$unused" ]; then
+              echo "Removing unused runner toolchain: $unused"
+              sudo rm -rf -- "$unused"
+            fi
+          done
+          echo "After cleanup:"
+          df -h "$HOME"
+
       - name: Enable KVM acceleration
         run: |
           if [ ! -e /dev/kvm ]; then
@@ -124,10 +140,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          # Pixel 6 defaults to ~7 GiB userdata, exceeding the ~6.3 GiB available
-          # on the GitHub runner after the API 36 system image is installed.
-          # A 4 GiB userdata partition leaves room for emulator startup and tests.
-          disk-size: 4G
+          # API 24+ emulator enforces a 6 GiB userdata minimum regardless of
+          # a smaller disk-size input. Clear unused runner toolchains before boot.
+          disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect
           emulator-boot-timeout: 900
