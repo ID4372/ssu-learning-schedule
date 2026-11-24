@@ -17,7 +17,8 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
  */
 class AuthRepositoryImpl(
     private val source: AuthDataSource,
-    private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) }
+    private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) },
+    private val pendingLogoutCheckpoint: PendingLogoutCheckpoint = NoOpPendingLogoutCheckpoint
 ) : AuthRepository {
     private val lock = Any()
     private val mutableState = MutableStateFlow(AuthState())
@@ -25,8 +26,32 @@ class AuthRepositoryImpl(
     private var activeLogin: Long? = null
     private var cleanupSequence = 0L
     private var activeCleanup: Long? = null
+    private val interruptedAtStartup = try {
+        pendingLogoutCheckpoint.isPending()
+    } catch (_: Exception) {
+        // Cannot prove the old cache is safe. Fail closed until cleanup succeeds.
+        true
+    }
+
+    init {
+        if (interruptedAtStartup) {
+            mutableState.value = AuthState(isCleaningUp = true, failure = AuthFailure.CLEANUP)
+        }
+    }
+
+    /** Called after app dependency initialization; never invoke LMS logout after a cold restart. */
+    fun resumeInterruptedCleanup() {
+        if (mutableState.value.isCleaningUp) {
+            startCleanupIfReady(recoverFromProcessDeath = interruptedAtStartup)
+        }
+    }
 
     override fun login(studentNumber: String, password: String) {
+        // A previous cleanup failure remains a login barrier; let a retry restart it.
+        if (mutableState.value.isCleaningUp) {
+            resumeInterruptedCleanup()
+            return
+        }
         val identity = studentNumber.trim()
         val requestGeneration = synchronized(lock) {
             val current = mutableState.value
@@ -66,6 +91,9 @@ class AuthRepositoryImpl(
                 (current.status != AuthStatus.AUTHENTICATED || current.generation != expectedGeneration)) {
                 return
             }
+            // A durable checkpoint precedes visible logout. Even if Room was deleted but
+            // DataStore was not, a new process will finish both deletions before login.
+            try { pendingLogoutCheckpoint.markPending() } catch (_: Exception) { /* best effort; cleanup remains mandatory */ }
             mutableState.value = AuthState(
                 generation = current.generation + 1,
                 isCleaningUp = true,
@@ -94,7 +122,7 @@ class AuthRepositoryImpl(
         startCleanupIfReady()
     }
 
-    private fun startCleanupIfReady() {
+    private fun startCleanupIfReady(recoverFromProcessDeath: Boolean = false) {
         val cleanup = synchronized(lock) {
             if (!mutableState.value.isCleaningUp || activeLogin != null || activeCleanup != null) {
                 return
@@ -103,19 +131,24 @@ class AuthRepositoryImpl(
             activeCleanup = cleanupSequence
             cleanupSequence
         }
+        fun clearLocalData() {
+            try {
+                clearPersonalData { cleared -> completeCleanup(cleanup, cleared) }
+            } catch (_: Exception) {
+                completeCleanup(cleanup, false)
+            }
+        }
+        // The process-local LMS session no longer exists after a crash. Replaying a remote
+        // logout can fail on an uninitialized gateway; recover the persistent caches directly.
+        if (recoverFromProcessDeath) {
+            clearLocalData()
+            return
+        }
         val cleanupCompleted = AtomicBoolean(false)
         try {
             source.logout { success ->
                 if (!cleanupCompleted.compareAndSet(false, true)) return@logout
-                if (!success) {
-                    completeCleanup(cleanup, false)
-                } else {
-                    try {
-                        clearPersonalData { cleared -> completeCleanup(cleanup, cleared) }
-                    } catch (_: Exception) {
-                        completeCleanup(cleanup, false)
-                    }
-                }
+                if (!success) completeCleanup(cleanup, false) else clearLocalData()
             }
         } catch (_: Exception) {
             completeCleanup(cleanup, false)
@@ -128,10 +161,17 @@ class AuthRepositoryImpl(
                 return
             }
             activeCleanup = null
+            // Clear the checkpoint only AFTER the Room transaction and selected-semester
+            // DataStore deletion both succeeded; failed I/O keeps login blocked.
+            val durableSuccess = success && try {
+                pendingLogoutCheckpoint.clearPending()
+            } catch (_: Exception) {
+                false
+            }
             val current = mutableState.value
             mutableState.value = current.copy(
-                isCleaningUp = !success,
-                failure = if (success) current.failure else AuthFailure.CLEANUP
+                isCleaningUp = !durableSuccess,
+                failure = if (durableSuccess) current.failure else AuthFailure.CLEANUP
             )
         }
     }
