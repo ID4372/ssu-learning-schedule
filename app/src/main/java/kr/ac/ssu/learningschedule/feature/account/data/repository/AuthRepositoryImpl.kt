@@ -85,6 +85,9 @@ class AuthRepositoryImpl(
             }
             val nextGeneration = current.generation + 1
             activeLogin = nextGeneration
+            // Even a rejected login may create a partial LMS session that needs logout.
+            // Do not inherit the previous session's successful logout state.
+            remoteLogoutSucceeded = false
             mutableState.value = AuthState(AuthStatus.SIGNING_IN, nextGeneration)
             nextGeneration
         }
