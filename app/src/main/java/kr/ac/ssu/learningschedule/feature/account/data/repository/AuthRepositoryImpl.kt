@@ -115,6 +115,9 @@ class AuthRepositoryImpl(
                 mutableState.value = if (failure == null) {
                     AuthState(AuthStatus.AUTHENTICATED, generation, AuthSession(identity, generation))
                 } else {
+                    // A failed login can also trigger personal-cache cleanup.
+                    // It needs the same crash-recovery checkpoint as explicit logout.
+                    try { pendingLogoutCheckpoint.markPending() } catch (_: Exception) { /* cleanup still runs */ }
                     AuthState(generation = generation, isCleaningUp = true, failure = failure)
                 }
             }
