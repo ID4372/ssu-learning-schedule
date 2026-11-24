@@ -166,7 +166,7 @@ class HomeScreenV3UiTest {
 
         val currentClass = classEntry("c1", "컴퓨터비전", "13:30", "14:45", null)
         val nextClass = classEntry("c2", "소프트웨어공학", "15:00", "16:15", "302호")
-        val learningItem = learningEntry("l1", "컴퓨터비전", "합성 과제", fixedNow.plus(Duration.ofHours(10)))
+        val learningItem = learningEntry("1", "컴퓨터비전", "합성 과제", fixedNow.plus(Duration.ofHours(10)))
         val notice = noticeRow("n1", "장학금 신청 일정 안내", "장학")
 
         compose.setContent {

@@ -192,7 +192,7 @@ class WeeklyTimetableUiTest {
             compose.onAllNodesWithText("합성 최근 공지").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("notice_list").performScrollToNode(hasText("합성 최근 공지"))
-        compose.onNodeWithText("출처: SCATCH · 합성 팀").assertExists()
+        compose.onNodeWithText("게시 2026-11-20 · SCATCH · 합성 팀").assertExists()
         click("홈"); click("학교 공지")
         compose.onNodeWithTag("notice_list").assertExists()
         compose.runOnIdle { auth.logout() }
