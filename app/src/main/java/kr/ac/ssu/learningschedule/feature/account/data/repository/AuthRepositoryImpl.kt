@@ -17,6 +17,7 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
  */
 class AuthRepositoryImpl(
     private val source: AuthDataSource,
+    private val pendingLogoutCheckpoint: PendingLogoutCheckpoint = NoOpPendingLogoutCheckpoint,
     private val clearPersonalData: ((Boolean) -> Unit) -> Unit = { completion -> completion(true) }
 ) : AuthRepository {
     private val lock = Any()
@@ -25,8 +26,53 @@ class AuthRepositoryImpl(
     private var activeLogin: Long? = null
     private var cleanupSequence = 0L
     private var activeCleanup: Long? = null
+    // A failed read cannot establish that previous personal data was safely cleared.
+    private val startupCheckpointRead = runCatching { pendingLogoutCheckpoint.isPending() }
+    private val interruptedAtStartup = startupCheckpointRead.getOrElse { true }
+    // Only a confirmed durable write permits irreversible local-cache cleanup.
+    // Access to these flags is always guarded by lock.
+    private var checkpointDurable = startupCheckpointRead.getOrDefault(false)
+    private var remoteLogoutSucceeded = interruptedAtStartup
+
+    init {
+        if (interruptedAtStartup) {
+            mutableState.value = AuthState(isCleaningUp = true, failure = AuthFailure.CLEANUP)
+        }
+    }
+
+    /**
+     * Retry is fail-closed: no LMS logout or personal-cache deletion may start unless
+     * the checkpoint is confirmed on disk. After a cold restart, there is no LMS session.
+     */
+    fun resumeInterruptedCleanup() {
+        synchronized(lock) {
+            if (!mutableState.value.isCleaningUp) return
+            if (!ensureCheckpointDurable()) {
+                mutableState.value = mutableState.value.copy(failure = AuthFailure.CLEANUP)
+                return
+            }
+        }
+        startCleanupIfReady()
+    }
+
+    /** Must only be invoked with lock held. */
+    private fun ensureCheckpointDurable(): Boolean {
+        if (checkpointDurable) return true
+        val written = try {
+            pendingLogoutCheckpoint.markPending()
+        } catch (_: Exception) {
+            false
+        }
+        if (written) checkpointDurable = true
+        return written
+    }
 
     override fun login(studentNumber: String, password: String) {
+        // Never accept a login while local cleanup or checkpoint persistence is pending.
+        if (mutableState.value.isCleaningUp) {
+            resumeInterruptedCleanup()
+            return
+        }
         val identity = studentNumber.trim()
         val requestGeneration = synchronized(lock) {
             val current = mutableState.value
@@ -39,6 +85,9 @@ class AuthRepositoryImpl(
             }
             val nextGeneration = current.generation + 1
             activeLogin = nextGeneration
+            // Even a rejected login may create a partial LMS session that needs logout.
+            // Do not inherit the previous session's successful logout state.
+            remoteLogoutSucceeded = false
             mutableState.value = AuthState(AuthStatus.SIGNING_IN, nextGeneration)
             nextGeneration
         }
@@ -52,6 +101,12 @@ class AuthRepositoryImpl(
     }
 
     override fun logout() {
+        // The login screen's retry button calls logout(); preserve the current
+        // cleanup barrier rather than invalidating it again.
+        if (mutableState.value.isCleaningUp) {
+            resumeInterruptedCleanup()
+            return
+        }
         invalidate(null, null)
     }
 
@@ -66,10 +121,14 @@ class AuthRepositoryImpl(
                 (current.status != AuthStatus.AUTHENTICATED || current.generation != expectedGeneration)) {
                 return
             }
+            // Persist intent before exposing the signed-out state. On write failure,
+            // still invalidate access immediately, but DO NOT delete local data or call
+            // remote logout until a durable checkpoint can be established on retry.
+            val durable = ensureCheckpointDurable()
             mutableState.value = AuthState(
                 generation = current.generation + 1,
                 isCleaningUp = true,
-                failure = failure
+                failure = if (durable) failure else AuthFailure.CLEANUP
             )
         }
         startCleanupIfReady()
@@ -85,9 +144,18 @@ class AuthRepositoryImpl(
             val current = mutableState.value
             if (current.generation == generation) {
                 mutableState.value = if (failure == null) {
+                    // A newly authenticated session requires its own LMS logout.
+                    remoteLogoutSucceeded = false
                     AuthState(AuthStatus.AUTHENTICATED, generation, AuthSession(identity, generation))
                 } else {
-                    AuthState(generation = generation, isCleaningUp = true, failure = failure)
+                    // Failed logins also clean personal caches, but never without
+                    // a durable recovery checkpoint.
+                    val durable = ensureCheckpointDurable()
+                    AuthState(
+                        generation = generation,
+                        isCleaningUp = true,
+                        failure = if (durable) failure else AuthFailure.CLEANUP
+                    )
                 }
             }
         }
@@ -95,13 +163,31 @@ class AuthRepositoryImpl(
     }
 
     private fun startCleanupIfReady() {
-        val cleanup = synchronized(lock) {
+        val (cleanup, skipRemoteLogout) = synchronized(lock) {
             if (!mutableState.value.isCleaningUp || activeLogin != null || activeCleanup != null) {
+                return
+            }
+            if (!checkpointDurable) {
+                // Failed initial commit: allow only an explicit recovery attempt.
+                mutableState.value = mutableState.value.copy(failure = AuthFailure.CLEANUP)
                 return
             }
             cleanupSequence += 1
             activeCleanup = cleanupSequence
-            cleanupSequence
+            cleanupSequence to remoteLogoutSucceeded
+        }
+        fun clearLocalData() {
+            try {
+                clearPersonalData { cleared -> completeCleanup(cleanup, cleared) }
+            } catch (_: Exception) {
+                completeCleanup(cleanup, false)
+            }
+        }
+        // A cold restart has no LMS session; a previous successful remote logout
+        // must not be repeated when only Room/DataStore cleanup needs retrying.
+        if (skipRemoteLogout) {
+            clearLocalData()
+            return
         }
         val cleanupCompleted = AtomicBoolean(false)
         try {
@@ -110,11 +196,13 @@ class AuthRepositoryImpl(
                 if (!success) {
                     completeCleanup(cleanup, false)
                 } else {
-                    try {
-                        clearPersonalData { cleared -> completeCleanup(cleanup, cleared) }
-                    } catch (_: Exception) {
-                        completeCleanup(cleanup, false)
+                    val accepted = synchronized(lock) {
+                        if (activeCleanup != cleanup) false else {
+                            remoteLogoutSucceeded = true
+                            true
+                        }
                     }
+                    if (accepted) clearLocalData()
                 }
             }
         } catch (_: Exception) {
@@ -128,10 +216,22 @@ class AuthRepositoryImpl(
                 return
             }
             activeCleanup = null
+            // Clear the checkpoint only AFTER the Room transaction and selected-semester
+            // DataStore deletion both succeeded; failed I/O keeps login blocked.
+            val durableSuccess = success && try {
+                pendingLogoutCheckpoint.clearPending()
+            } catch (_: Exception) {
+                false
+            }
+            if (durableSuccess) checkpointDurable = false
             val current = mutableState.value
             mutableState.value = current.copy(
-                isCleaningUp = !success,
-                failure = if (success) current.failure else AuthFailure.CLEANUP
+                isCleaningUp = !durableSuccess,
+                failure = when {
+                    !durableSuccess -> AuthFailure.CLEANUP
+                    current.failure == AuthFailure.CLEANUP -> null
+                    else -> current.failure
+                }
             )
         }
     }

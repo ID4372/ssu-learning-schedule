@@ -34,6 +34,7 @@ import kr.ac.ssu.learningschedule.core.preferences.domain.usecase.SaveAppPrefere
 import kr.ac.ssu.learningschedule.core.integration.lms.DefaultLmsGateway
 import kr.ac.ssu.learningschedule.feature.account.data.integration.LmsAuthDataSource
 import kr.ac.ssu.learningschedule.feature.account.data.repository.AuthRepositoryImpl
+import kr.ac.ssu.learningschedule.feature.account.data.repository.SharedPreferencesPendingLogoutCheckpoint
 import kr.ac.ssu.learningschedule.feature.account.data.repository.SemesterRepositoryImpl
 import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthRepository
 import kr.ac.ssu.learningschedule.feature.learning.data.cache.RoomLearningCache
@@ -169,21 +170,27 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.
-    val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl(lmsSource) { completion ->
-            applicationScope.launch {
-                val success = try {
-                    semesterRepository.clearForLogout { subjectStorage.clearPersonalData() }
-                    true
-                } catch (_: Exception) {
-                    false
-                } finally {
-                    // 개인 캐시 삭제 이후 즉시 Glance 위젯을 비개인정보 상태(LoginRequired)로 갱신 요청한다.
-                    widgetRefreshCoordinator.requestImmediateLogoutCleanup()
+    val authRepository: AuthRepositoryImpl by lazy {
+        AuthRepositoryImpl(
+            source = lmsSource,
+            clearPersonalData = { completion ->
+                applicationScope.launch {
+                    val success = try {
+                        semesterRepository.clearForLogout { subjectStorage.clearPersonalData() }
+                        true
+                    } catch (_: Exception) {
+                        false
+                    } finally {
+                        // 개인 캐시 삭제 이후 즉시 Glance 위젯을 비개인정보 상태(LoginRequired)로 갱신 요청한다.
+                        widgetRefreshCoordinator.requestImmediateLogoutCleanup()
+                    }
+                    completion(success)
                 }
-                completion(success)
-            }
-        }
+            },
+            pendingLogoutCheckpoint = SharedPreferencesPendingLogoutCheckpoint(
+                getSharedPreferences(SharedPreferencesPendingLogoutCheckpoint.PREFERENCES_NAME, MODE_PRIVATE)
+            )
+        )
     }
 
     val semesterRepository: SemesterRepositoryImpl by lazy {
@@ -203,6 +210,9 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     override fun onCreate() {
         super.onCreate()
         widgetRefreshEventObserver.start()
+        // A process can die after Room cleanup but before the selected semester DataStore
+        // is erased. Complete the durable pending logout before a new login is possible.
+        authRepository.resumeInterruptedCleanup()
         if (hasInstalledWidgets()) {
             widgetRefreshCoordinator.onWidgetsActive()
         }

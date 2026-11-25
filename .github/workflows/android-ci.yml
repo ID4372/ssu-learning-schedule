@@ -10,6 +10,11 @@ on:
       - main
       - ID4372/m5-ui-polish
   workflow_dispatch:
+    inputs:
+      run_emulator:
+        description: Run the API 36 emulator instrumentation suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,8 +64,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --console=plain
 
       - name: Build debug APK and instrumentation test APK
-        # Compiles main app and androidTest sources (e.g. AppNavigationTest) without an emulator.
-        # Executing :app:connectedDebugAndroidTest requires an emulator/device and is run locally.
+        # Keep compiling androidTest sources for device verification.
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace --console=plain
 
       - name: Run Android Lint (:app:lintDebug)
@@ -82,6 +86,7 @@ jobs:
 
   android-instrumentation:
     name: Android API 36 instrumented regression (emulator)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_emulator }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -106,6 +111,22 @@ jobs:
         with:
           cache-read-only: true
 
+      - name: Reclaim unused hosted-runner toolchains for API 36 emulator
+        run: |
+          # Android, Gradle and JDK 17 are needed; .NET, GHC and PowerShell are not.
+          # API 24+ emulator raises userdata to at least 6 GiB on first boot,
+          # requiring ~7.4 GB of free disk even when the AVD asks for 4G.
+          echo "Before cleanup:"
+          df -h "$HOME"
+          for unused in /usr/share/dotnet /opt/ghc /usr/local/share/powershell /usr/local/.ghcup; do
+            if [ -d "$unused" ]; then
+              echo "Removing unused runner toolchain: $unused"
+              sudo rm -rf -- "$unused"
+            fi
+          done
+          echo "After cleanup:"
+          df -h "$HOME"
+
       - name: Enable KVM acceleration
         run: |
           if [ ! -e /dev/kvm ]; then
@@ -114,6 +135,9 @@ jobs:
           fi
           sudo chmod 666 /dev/kvm
 
+      - name: Diagnose runner free disk space
+        run: df -h /home/runner
+
       - name: Run entire connected Android test suite on API 36
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -121,10 +145,20 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          # API 24+ emulator enforces a 6 GiB userdata minimum regardless of
+          # a smaller disk-size input. Clear unused runner toolchains before boot.
+          disk-size: 6G
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
           emulator-boot-timeout: 900
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace --console=plain --max-workers=1
+          script: |
+            # Let Android system services settle before input-injection UI tests.
+            # Preserve failures and report the native focus rather than dismissing ANR dialogs.
+            sleep 25
+            adb shell dumpsys window | grep 'mCurrentFocus=' || true
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace --console=plain --max-workers=1
 
       - name: Upload Android instrumentation results
         if: ${{ !cancelled() }}

@@ -174,7 +174,10 @@ class WeeklyTimetableUiTest {
         assertNotEquals(first.generation, model.uiState.value.entries.first().key!!.generation)
     }
     @Test fun recentNoticeAllLinkAndBottomTabReachS07AcrossSemesterChangeAndLogout() {
-        prepare(); launch()
+        prepare()
+        // Prime the synthetic notice cache before opening S07; the screen also refreshes asynchronously.
+        runBlocking { notices.refresh() }
+        launch()
         click("홈")
         compose.onNodeWithText("합성 최근 공지").performScrollTo().assertIsDisplayed()
         val a = semesters.repository.state.value.selected!!
@@ -185,8 +188,11 @@ class WeeklyTimetableUiTest {
         compose.runOnIdle { runBlocking { semesters.repository.select(a) } }
         compose.onNodeWithText("학교 공지 전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("notice_list").assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("합성 최근 공지").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("notice_list").performScrollToNode(hasText("합성 최근 공지"))
-        compose.onNodeWithText("출처: SCATCH · 합성 팀").assertExists()
+        compose.onNodeWithText("게시 2026-11-20 · SCATCH · 합성 팀").assertExists()
         click("홈"); click("학교 공지")
         compose.onNodeWithTag("notice_list").assertExists()
         compose.runOnIdle { auth.logout() }

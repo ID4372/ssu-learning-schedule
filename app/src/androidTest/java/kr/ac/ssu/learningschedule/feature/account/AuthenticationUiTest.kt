@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -90,7 +91,9 @@ class AuthenticationUiTest {
         compose.onNodeWithText("비밀번호").performTextInput("synthetic-password")
         click("로그인")
         compose.runOnIdle { source.callback(null) }
-        compose.onNodeWithText("로그인 완료").assertIsDisplayed()
+        val loginComplete = compose.onNodeWithText("로그인 완료")
+        compose.waitUntil(timeoutMillis = 5_000) { loginComplete.isDisplayed() }
+        loginComplete.assertIsDisplayed()
         compose.runOnIdle { repository.expire(repository.state.value.generation) }
         compose.onNodeWithText("인증이 만료되었습니다. 다시 로그인해 주세요.").assertIsDisplayed()
         compose.onNodeWithText("로그인 완료").assertDoesNotExist()

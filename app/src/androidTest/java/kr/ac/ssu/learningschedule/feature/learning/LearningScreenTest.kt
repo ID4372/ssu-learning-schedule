@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -254,7 +255,9 @@ class LearningScreenTest {
         compose.setContent { MaterialTheme { LearningListContent(ui(LearningStatus.READY, rows), {}) } }
         scroll("합성 항목 20-101").assertIsDisplayed()
         scroll("LMS에 마감 시각이 제공되지 않았어요").assertIsDisplayed()
-        scroll("11/21 09:00 KST").assertIsDisplayed()
+        // The V3 card embeds its KST deadline in the subject/type summary text.
+        scroll("합성 항목 10-1").assertIsDisplayed()
+        compose.onAllNodesWithText("11/21 09:00 KST", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test fun compactDarkLargeTextKeepsFiltersCardsAndWarningsReachable() {

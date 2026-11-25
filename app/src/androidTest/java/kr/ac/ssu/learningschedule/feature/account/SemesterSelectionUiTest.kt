@@ -66,7 +66,8 @@ class SemesterSelectionUiTest {
         compose.onNodeWithText("학기 적용").assertIsNotEnabled()
         compose.runOnIdle { semesters.store.gate?.complete(Unit) }
         compose.onNodeWithText("현재 선택 학기: ${a.displayName}").assertIsDisplayed()
-        compose.onNodeWithText("시간표 탭에서 선택 학기의 u-SAINT 조회 범위를 연결하고 시간표를 조회하세요.").assertIsDisplayed()
+        // V3 home replaces the legacy placeholder with an actionable timetable entry.
+        compose.onNode(hasText("주간 시간표 보기") and hasClickAction()).performScrollTo().assertIsDisplayed()
         click("설정")
         selectRadio(1)
         compose.runOnIdle { semesters.store.fail = true }

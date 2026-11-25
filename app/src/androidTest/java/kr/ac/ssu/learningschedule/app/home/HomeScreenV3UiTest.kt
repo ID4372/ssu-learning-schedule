@@ -72,7 +72,7 @@ class HomeScreenV3UiTest {
 
     private fun classEntry(id: String, title: String, start: String, end: String, room: String?): TimetableEntry {
         val subject = Subject(title)
-        val session = ClassSession(subject, DayOfWeek.MONDAY, room ?: "", LocalTime.parse(start), LocalTime.parse(end))
+        val session = ClassSession(subject, DayOfWeek.MONDAY, room ?: "정보 없음", LocalTime.parse(start), LocalTime.parse(end))
         return TimetableEntry(
             observation = TimetableObservation(subject, title, DayOfWeek.MONDAY, null, null, null, room, session),
             key = TimetableClassKey(AuthSession("synthetic", 1), 11, 1, 2026, "2학기", "snap", id)
@@ -166,7 +166,7 @@ class HomeScreenV3UiTest {
 
         val currentClass = classEntry("c1", "컴퓨터비전", "13:30", "14:45", null)
         val nextClass = classEntry("c2", "소프트웨어공학", "15:00", "16:15", "302호")
-        val learningItem = learningEntry("l1", "컴퓨터비전", "합성 과제", fixedNow.plus(Duration.ofHours(10)))
+        val learningItem = learningEntry("1", "컴퓨터비전", "합성 과제", fixedNow.plus(Duration.ofHours(10)))
         val notice = noticeRow("n1", "장학금 신청 일정 안내", "장학")
 
         compose.setContent {

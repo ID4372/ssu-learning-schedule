@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -131,7 +133,8 @@ class SettingsPreferencesUiTest {
             compose.onNodeWithContentDescription("$DEADLINE_URGENT_DROPDOWN_DESCRIPTION: 24시간")
                 .performScrollTo()
                 .performClick()
-            compose.onNodeWithText("72시간").performClick()
+            // The warning-threshold selector already shows 72h; pick the opened menu item.
+            compose.onAllNodesWithText("72시간").onLast().performClick()
             compose.waitForIdle()
             compose.onNodeWithText("빨강(임박) 기준은 노랑(주의) 기준보다 작아야 합니다.")
                 .performScrollTo()
