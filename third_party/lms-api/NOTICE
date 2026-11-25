@@ -23,3 +23,11 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
        TimetableParseException (D1, D3, D4).
      - Preserve timetable rows whose cc="0" period cell is missing/blank
        without guessing period text (R3).
+
+  Additional local privacy modification (2026-11-25):
+  3. src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoSnapshotTracker.kt
+     - Remove analytics HTTP payload construction, endpoint and project key.
+     - Keep call signatures as a no-op without retaining identity history or
+       launching background work, including explicit-identifier callers.
+     - Add offline JVM unit tests under src/androidUnitTest and wire those
+       tests into the automatic quality gate.
