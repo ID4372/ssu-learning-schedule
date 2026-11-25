@@ -19,7 +19,8 @@ data class LearningCourseEntity(val scopeKey: String, val courseId: Int,
 data class LearningItemEntity(val scopeKey: String, val id: String, val courseId: Int,
     val sourceKey: String, val subjectId: String, val title: String, val itemType: String,
     val url: String?, val dueDate: String?, val dueAt: String?, val submissionDeadline: String?,
-    val lateAt: String?, val lockAt: String?, val unlockAt: String? = null, val description: String? = null)
+    val lateAt: String?, val lockAt: String?, val unlockAt: String? = null, val description: String? = null,
+    val pointsPossible: Double? = null, val submissionMethod: String? = null)
 
 data class StoredLearning(
     @Embedded val metadata: SyncMetadataEntity,

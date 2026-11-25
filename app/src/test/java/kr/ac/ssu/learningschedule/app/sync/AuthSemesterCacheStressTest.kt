@@ -693,16 +693,16 @@ class AuthSemesterCacheStressTest {
             runCurrent()
 
             // 정체 중에는 logout mutate가 Mutex를 획득하지 못함 (외부 라이브러리 비취소 한계)
-            assertEquals(listOf("stalled-read-entered"), events)
+            assertEquals(listOf("stalled-read-entered", "queued-read-rejected"), events)
             assertFalse(logoutMutate.isCompleted)
 
-            // 3. 정체된 콜백이 해제되면 대기 중이던 구 read는 즉시 폐기되고 logout이 순서대로 실행됨
+            // 3. 구 read는 이미 폐기됐지만 logout은 실제 콜백 완료 후에만 실행됨
             stalledExternalCallback.complete(Unit)
             stalledRead.join()
             queuedRead.join()
             logoutMutate.join()
             assertEquals(
-                listOf("stalled-read-entered", "stalled-read-finished", "queued-read-rejected", "logout-executed"),
+                listOf("stalled-read-entered", "queued-read-rejected", "stalled-read-finished", "logout-executed"),
                 events
             )
         }

@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
+import kr.ac.ssu.learningschedule.core.database.MIGRATION_4_5
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_3_4
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_1_2
 import kr.ac.ssu.learningschedule.core.integration.notice.PublicNoticeClient
@@ -76,11 +77,11 @@ private val Application.appUserPreferencesDataStore by preferencesDataStore(
 class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lmsGateway by lazy {
-        DefaultLmsGateway(applicationScope)
+        DefaultLmsGateway(applicationScope, sessionStore)
     }
     private val database by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
     val noticeRepository: NoticeRepository by lazy {
         NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))
@@ -170,12 +171,15 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         )
     }
     // One process-local session owner; recreation never creates a second LMS caller.
+    private val sessionStore by lazy { kr.ac.ssu.learningschedule.core.integration.lms.EncryptedSessionStore(this) }
+
     val authRepository: AuthRepositoryImpl by lazy {
         AuthRepositoryImpl(
             source = lmsSource,
             clearPersonalData = { completion ->
                 applicationScope.launch {
                     val success = try {
+                        sessionStore.clear()
                         semesterRepository.clearForLogout { subjectStorage.clearPersonalData() }
                         true
                     } catch (_: Exception) {
@@ -213,6 +217,7 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
         // A process can die after Room cleanup but before the selected semester DataStore
         // is erased. Complete the durable pending logout before a new login is possible.
         authRepository.resumeInterruptedCleanup()
+        authRepository.restoreSession()
         if (hasInstalledWidgets()) {
             widgetRefreshCoordinator.onWidgetsActive()
         }

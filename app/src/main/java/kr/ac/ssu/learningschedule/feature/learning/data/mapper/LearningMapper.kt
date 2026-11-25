@@ -52,6 +52,8 @@ object LearningMapper {
                         if (previous.type != item.type || previous.title != item.title ||
                             previous.url != item.url ||
                             previous.description != item.description ||
+                            previous.pointsPossible != item.pointsPossible ||
+                            previous.submissionMethod != item.submissionMethod ||
                             previous.deadlines.dueDate != item.deadlines.dueDate ||
                             previous.deadlines.dueAt != item.deadlines.dueAt ||
                             previous.deadlines.submissionDeadline != item.deadlines.submissionDeadline ||
@@ -69,7 +71,8 @@ object LearningMapper {
                     LearningItem(subject, item.title, type, dueAt = LearningDeadlineResolver.resolve(deadlines),
                         lmsItemUrl = item.url?.takeIf { it.isNotBlank() }),
                     deadlines,
-                    description = item.description?.takeIf { it.isNotBlank() })
+                    description = item.description?.takeIf { it.isNotBlank() },
+                    pointsPossible = item.pointsPossible, submissionMethod = item.submissionMethod)
             }
         }
         return LearningMapping(entries, courses.count { it.permissionFailed }, rejected, duplicates)

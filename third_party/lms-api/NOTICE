@@ -31,3 +31,18 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
        launching background work, including explicit-identifier callers.
      - Add offline JVM unit tests under src/androidUnitTest and wire those
        tests into the automatic quality gate.
+
+  Additional local runtime modifications (2026-11-26):
+  - LmsApi.kt: bounded requests, opaque session snapshots, verified restore,
+    deferred u-SAINT preparation and learning-list entry point.
+  - data/Lms/AssignmentDetail.kt, data/Lms/TodoList.kt and
+    internal/AssignmentTodoPolicy.kt: retain points and submission metadata.
+  - internal/LmsAuthService.kt: lazy portal preparation, HTTP identity
+    status validation and redacted session printing.
+  - internal/TodoService.kt: bounded learning-list reads without unused
+    notice/group requests; existing public query methods retained.
+  - internal/TimetableService.kt, internal/WebDynproService.kt: robust HTML
+    controls/attributes and school HTTPS form-action validation.
+  - New internal helpers: BoundedRequests.kt, HtmlControls.kt,
+    StoredLmsSession.kt. Offline synthetic regressions added.
+  - Patch: docs/verification/patches/lms-api-runtime-session-learning.patch.

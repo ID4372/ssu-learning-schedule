@@ -125,6 +125,37 @@ internal class TodoService(
         return subjects
     }
 
+
+    suspend fun getLearningTodoList(
+        term: Term,
+        loadingState: (Float) -> Unit = {},
+        postHogDistinctId: String? = null,
+    ): List<Subject> = requestMutex.withLock {
+        ensureLoggedIn()
+
+        val lectures = courseClient.fetchLectures(term)
+        loadingState(0.1f)
+        loadingState(0.2f)
+        loadingState(0.3f)
+
+        return@withLock lectures.mapRequests { lecture ->
+            val (submissions, permissionFailed) = courseClient.fetchSubmissions(lecture.id)
+            val includeCommons = lecture.activities.mayHaveCommonsTodos()
+            if (!permissionFailed && !lecture.activities.mayHaveTodoAssignments() && !includeCommons && submissions.isEmpty()) {
+                null
+            } else {
+                val result = buildCourseTodo(lecture.id, submissions, includeCommons)
+                Subject(
+                    id = lecture.id, termId = lecture.term_id, termName = term.name ?: "학기정보 없음",
+                    name = lecture.name, professor = lecture.professors, totalStudents = lecture.total_students,
+                    todoList = result.todoList, attendances = emptyList(), discussions = emptyList(),
+                    submissions = submissions + result.completedCommonsSubmissions,
+                    scoredAssignments = emptyList(), permissionFailed = permissionFailed
+                )
+            }
+        }.filterNotNull().also { loadingState(1f) }
+    }
+
     /**
      * 로그인 이후 과목별 Todo 요청을 병렬로 수행하는 [getTodoList]의 비교용 경로입니다.
      * 출석과 공지까지 포함하며, 반환 순서는 LMS의 수강 과목 순서를 유지합니다.

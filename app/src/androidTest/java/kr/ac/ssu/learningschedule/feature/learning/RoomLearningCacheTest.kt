@@ -36,6 +36,45 @@ class RoomLearningCacheTest {
     }
     @After fun close() = db.close()
 
+    @Test fun assignmentMetadataSurvivesCacheRoundTrip() = runBlocking {
+        val original = entry()
+        save(listOf(LearningEntry(original.courseId, original.sourceKey, original.item,
+            original.deadlines, description = "Synthetic body", pointsPossible = 0.0,
+            submissionMethod = "online_upload, online_text_entry")))
+        val restored = cache.read(a)!!.entries.single()
+        assertEquals(0.0, restored.pointsPossible!!, 0.0)
+        assertEquals("online_upload, online_text_entry", restored.submissionMethod)
+        assertEquals("Synthetic body", restored.description)
+    }
+
+    @Test fun v4ToV5MigrationPreservesExistingRowsAndLeavesUnknownMetadataNull() {
+        val name = "synthetic-learning-metadata-migration"
+        context.deleteDatabase(name)
+        migration.createDatabase(name, 4).use { before ->
+            before.execSQL("INSERT INTO subjects VALUES ('synthetic-subject', 'synthetic-subject-scope', 'Synthetic course')")
+            before.execSQL("INSERT INTO sync_metadata VALUES ('synthetic', 'synthetic-owner', 11, 0, '', 'learning:TODO', NULL, 1000, 1000, 'SUCCESS', NULL)")
+            before.execSQL("INSERT INTO learning_courses VALUES ('synthetic', 10, 1000, 1000, 1)")
+            before.execSQL("INSERT INTO learning_items VALUES ('synthetic', 'synthetic-item', 10, 'assignment:1', 'synthetic-subject', 'Synthetic assignment', 'ASSIGNMENT', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'Synthetic body')")
+        }
+        migration.runMigrationsAndValidate(name, 5, true, MIGRATION_4_5).use { after ->
+            after.query("SELECT COUNT(*) FROM sync_metadata WHERE scopeKey = 'synthetic'").use { rows ->
+                assertTrue(rows.moveToFirst()); assertEquals(1, rows.getInt(0))
+            }
+            after.query("PRAGMA table_info(learning_items)").use { columns ->
+                val names = mutableSetOf<String>()
+                while (columns.moveToNext()) names += columns.getString(columns.getColumnIndexOrThrow("name"))
+                assertTrue(names.containsAll(listOf("pointsPossible", "submissionMethod")))
+            }
+            after.query("SELECT title, description, pointsPossible, submissionMethod FROM learning_items WHERE id = 'synthetic-item'").use { row ->
+                assertTrue(row.moveToFirst())
+                assertEquals("Synthetic assignment", row.getString(0))
+                assertEquals("Synthetic body", row.getString(1))
+                assertTrue(row.isNull(2)); assertTrue(row.isNull(3))
+            }
+        }
+        context.deleteDatabase(name)
+    }
+
     @Test fun interpretedNormalDeadlinesRoundTripWithoutChangingRawBounds() = runBlocking {
         val raws = listOf(
             LearningDeadlineCandidates("2026-11-22T00:00:00+09:00", "2026-11-21T15:00:00Z",
@@ -211,7 +250,7 @@ class RoomLearningCacheTest {
         migration.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).close()
         try {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
             try {
                 val old = migrated.timetableDao().read("personal")!!
                 assertEquals(123L, old.metadata.succeededAt)
@@ -234,7 +273,7 @@ class RoomLearningCacheTest {
         val name = "m22-reopen.db"
         context.deleteDatabase(name)
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
         try {
             val first = open()
             try {
@@ -293,7 +332,7 @@ class RoomLearningCacheTest {
         migration.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4).close()
         try {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
             try {
                 val learning = RoomLearningCache(migrated)
                 val before = learning.read(a)!!.entries.single()

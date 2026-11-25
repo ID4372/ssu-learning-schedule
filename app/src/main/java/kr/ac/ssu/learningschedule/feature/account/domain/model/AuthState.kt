@@ -4,7 +4,7 @@ enum class AuthStatus { SIGNED_OUT, SIGNING_IN, AUTHENTICATED }
 
 enum class AuthFailure { INPUT_REQUIRED, REJECTED, NETWORK, EXPIRED, SERVICE, CLEANUP }
 
-/** Process-local identity, never a token/cookie and never persisted. */
+/** Process-local execution identity; encrypted session snapshots belong to infrastructure. */
 data class AuthSession(val studentNumber: String, val generation: Long) {
     override fun toString(): String = "AuthSession(redacted)"
 }
@@ -15,5 +15,6 @@ data class AuthState(
     val generation: Long = 0,
     val session: AuthSession? = null,
     val isCleaningUp: Boolean = false,
-    val failure: AuthFailure? = null
+    val failure: AuthFailure? = null,
+    val canRestore: Boolean = false
 )

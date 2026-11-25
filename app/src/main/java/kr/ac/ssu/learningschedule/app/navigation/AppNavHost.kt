@@ -283,6 +283,7 @@ private fun PreviewNavHost(
                     uiState = uiState,
                     onLogin = loginViewModel::login,
                     onLogout = loginViewModel::logout,
+                    onRestore = loginViewModel::restore,
                     onOpenPreview = if (canPreview) {
                         { navController.open(AppDestination.HOME) }
                     } else {

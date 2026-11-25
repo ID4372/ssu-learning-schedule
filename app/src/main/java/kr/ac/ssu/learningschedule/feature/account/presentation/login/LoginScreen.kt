@@ -75,7 +75,8 @@ internal fun LoginScreen(
     uiState: LoginUiState,
     onLogin: (String, String) -> Unit,
     onLogout: () -> Unit,
-    onOpenPreview: (() -> Unit)?
+    onOpenPreview: (() -> Unit)?,
+    onRestore: () -> Unit = {}
 ) {
     var studentNumber by remember { mutableStateOf("") }
     // Deliberately not persisted in saved instance state: passwords remain memory-only.
@@ -304,6 +305,12 @@ internal fun LoginScreen(
                             isLoading = uiState.isLoading,
                             onLogout = onLogout
                         )
+                    }
+
+                    if (uiState.canRestore && !isBusy) {
+                        TextButton(onClick = onRestore, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("저장된 로그인으로 재연결")
+                        }
                     }
 
                     if (uiState.canRetryCleanup) {

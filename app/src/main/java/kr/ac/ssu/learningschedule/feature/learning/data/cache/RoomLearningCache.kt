@@ -24,7 +24,8 @@ class RoomLearningCache(private val database: AppDatabase) : LearningCache {
             val entry = LearningEntry(row.courseId, row.sourceKey,
                 LearningItem(subjects.getValue(row.subjectId), row.title, LearningItemType.valueOf(row.itemType),
                     dueAt = LearningDeadlineResolver.resolve(deadlines), lmsItemUrl = row.url),
-                deadlines, description = row.description?.takeIf { it.isNotBlank() })
+                deadlines, description = row.description?.takeIf { it.isNotBlank() },
+                pointsPossible = row.pointsPossible, submissionMethod = row.submissionMethod)
             require(row.id == LearningIdentity.item(scope, entry))
             require(row.subjectId == LearningIdentity.subject(scope, row.courseId))
             entry
@@ -78,7 +79,7 @@ class RoomLearningCache(private val database: AppDatabase) : LearningCache {
                 requireNotNull(entry.sourceKey), subjectId, entry.item.title, entry.item.itemType.name,
                 entry.item.lmsItemUrl, entry.deadlines.dueDate, entry.deadlines.dueAt,
                 entry.deadlines.submissionDeadline, entry.deadlines.lateAt, entry.deadlines.lockAt,
-                entry.deadlines.unlockAt, entry.description)
+                entry.deadlines.unlockAt, entry.description, entry.pointsPossible, entry.submissionMethod)
         }
         require(items.map { it.id }.distinct().size == items.size)
         val courses = courseIds.map { id ->

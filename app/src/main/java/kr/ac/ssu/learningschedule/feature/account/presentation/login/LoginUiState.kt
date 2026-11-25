@@ -10,7 +10,8 @@ data class LoginUiState(
     val isCleaningUp: Boolean = false,
     val generation: Long = 0,
     val message: String? = null,
-    val canRetryCleanup: Boolean = false
+    val canRetryCleanup: Boolean = false,
+    val canRestore: Boolean = false
 ) {
     companion object {
         fun from(state: AuthState): LoginUiState {
@@ -29,7 +30,8 @@ data class LoginUiState(
                 isCleaningUp = state.isCleaningUp,
                 generation = state.generation,
                 message = message,
-                canRetryCleanup = state.failure == AuthFailure.CLEANUP
+                canRetryCleanup = state.failure == AuthFailure.CLEANUP,
+                canRestore = state.canRestore && !state.isCleaningUp
             )
         }
     }

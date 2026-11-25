@@ -41,6 +41,22 @@ import org.junit.Test
  */
 class LmsTimetableParserTest {
 
+    @Test fun singleQuotedAndSpacedTableAttributesPreserveDayAndSourceScope() {
+        val parsed = invokeParseTimetable("""
+            <label for = 'year[1]'>학년도</label><input value = '2026학년도' id = 'year[1]'>
+            <label for = 'term[1]'>학기</label><input value = '2학기' id = 'term[1]'>
+            <table ct = 'ST'><thead><tr>
+            <th cc = '0' title = '시간'>시간</th><th cc = '1' title = '월'>월</th>
+            </tr></thead><tbody><tr><td cc = '0'>1교시<br>09:00-09:50</td>
+            <td cc = '1'>Synthetic course<br>Synthetic teacher<br>09:00-09:50<br>Synthetic room</td>
+            </tr></tbody></table>
+        """.trimIndent())
+        assertEquals("2026학년도", parsed.year)
+        assertEquals("2학기", parsed.semester)
+        assertEquals(1, parsed.items.size)
+        assertEquals(ApiDayOfWeek.MONDAY, parsed.items.single().dayOfWeek)
+    }
+
     private fun invokeParseTimetable(html: String): Timetable {
         val field = LmsApi::class.java.getDeclaredField("timetableService")
         field.isAccessible = true

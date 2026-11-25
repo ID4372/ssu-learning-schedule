@@ -10,7 +10,7 @@ data class AssignmentDetail(
     val unlock_at: String? = "",
     val lock_at: String? = "",
     val late_at: String? = "",
-    val points_possible: Double? = 0.0,
+    val points_possible: Double? = null,
     val grading_type: String? = "",
     val assignment_group_id: Int? = 0,
     val grading_standard_id: Int? = 0,

@@ -81,7 +81,7 @@ internal fun TimetableContent(
         state.message.contains("실패") ||
             state.message.contains("네트워크") ||
             state.message.contains("다르거나") ||
-            state.message.contains("오류")
+            state.message.contains("오류") || state.message.contains("못했") || state.message.contains("지연")
     }
     val isEmptyResult = !state.loading && state.entries.isEmpty() && state.hasSnapshot && !isFailureMessage
 

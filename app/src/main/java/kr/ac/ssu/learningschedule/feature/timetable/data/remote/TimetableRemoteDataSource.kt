@@ -48,6 +48,10 @@ class LmsTimetableRemoteDataSource(
     }
 
     internal fun failure(message: String?): TimetableFailure = when {
+        message?.startsWith("TIMETABLE_PARSE_") == true -> TimetableFailure.PARSE
+        message == "TIMETABLE_SESSION" -> TimetableFailure.SESSION
+        message == "TIMETABLE_TIMEOUT" -> TimetableFailure.TIMEOUT
+        message == "TIMETABLE_NETWORK" -> TimetableFailure.NETWORK
         message == "ZCMW2102 Web Dynpro 로그인 세션이 유효하지 않습니다." -> TimetableFailure.EXPIRED
         LmsErrorClassifier.fromMessage(message) == LmsFailure.EXPIRED -> TimetableFailure.EXPIRED
         LmsErrorClassifier.fromMessage(message) == LmsFailure.NETWORK -> TimetableFailure.NETWORK

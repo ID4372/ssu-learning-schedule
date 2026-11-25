@@ -35,7 +35,7 @@ data class TimetableSnapshot(
     val observations: List<TimetableObservation>,
     val storageIdentity: TimetableStorageIdentity? = null
 )
-enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE }
+enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE, PARSE, SESSION, TIMEOUT }
 enum class TimetableStatus { NOT_LOADED, NEEDS_SCOPE, LOADING, READY, EMPTY, FAILED }
 data class TimetableState(
     val context: SemesterRequestContext? = null,

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 /** Application singleton: every production LMS operation uses this session boundary. */
 @OptIn(ExperimentalTime::class)
 interface LmsGateway {
+    fun restore(completion: (SessionRestoreResult) -> Unit) { completion(SessionRestoreResult()) }
     fun login(id: String, password: String, completion: (LmsLoginResult) -> Unit)
     fun logout(completion: (Boolean) -> Unit)
     fun terms(completion: (LmsTermsResult) -> Unit)
@@ -30,14 +31,42 @@ interface LmsGateway {
 }
 
 @OptIn(ExperimentalTime::class)
-class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
+class DefaultLmsGateway(private val scope: CoroutineScope,
+    private val sessionStore: SessionStore = NoSessionStore) : LmsGateway {
     private val boundary = LmsSessionBoundary()
+
+    override fun restore(completion: (SessionRestoreResult) -> Unit) {
+        boundary.invalidate()
+        scope.launch(Dispatchers.IO) {
+            val identity = boundary.mutate {
+                try {
+                    val stored = sessionStore.read()
+                    val restored = stored?.let { LmsApi.restoreSession(it) }
+                    if (stored != null && restored == null) sessionStore.clear()
+                    SessionRestoreResult(identity = restored)
+                } catch (error: Exception) {
+                    if (error is java.io.IOException || error is kotlinx.coroutines.TimeoutCancellationException) {
+                        SessionRestoreResult(retryable = true)
+                    } else {
+                        runCatching { sessionStore.clear() }
+                        SessionRestoreResult()
+                    }
+                }
+            }
+            completion(identity)
+        }
+    }
 
     override fun login(id: String, password: String, completion: (LmsLoginResult) -> Unit) {
         boundary.invalidate()
         scope.launch {
             val result = boundary.mutate {
-                try { awaitCallback<LmsLoginResult> { LmsApi.loginLMS(id, password, it) } }
+                try {
+                    sessionStore.clear()
+                    val login = awaitCallback<LmsLoginResult> { LmsApi.loginLMS(id, password, it) }
+                    if (login.success) withContext(Dispatchers.IO) { sessionStore.write(LmsApi.exportSession()) }
+                    login
+                }
                 catch (e: Exception) { LmsLoginResult(success = false, errorMessage = safeError(e)) }
             }
             completion(result)
@@ -49,7 +78,11 @@ class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
         boundary.invalidate()
         scope.launch {
             val success = boundary.mutate {
-                try { awaitCallback<Unit> { done -> LmsApi.logout { done(Unit) } }; true }
+                try {
+                    withContext(Dispatchers.IO) { sessionStore.clear() }
+                    awaitCallback<Unit> { done -> LmsApi.logout { done(Unit) } }
+                    true
+                }
                 catch (_: Exception) { false }
             }
             completion(success)
@@ -88,7 +121,7 @@ class DefaultLmsGateway(private val scope: CoroutineScope) : LmsGateway {
                     withContext(Dispatchers.IO) {
                         awaitCallback<LmsSubjectsResult> { done ->
                             if (compareSubjects) LmsApi.getSubjects(term, completion = done)
-                            else LmsApi.getTodoList(term, completion = done)
+                            else LmsApi.getLearningTodoList(term, completion = done)
                         }
                     }
                 } catch (e: Exception) {

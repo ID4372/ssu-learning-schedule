@@ -24,6 +24,7 @@ class AuthRepositoryImpl(
     private val mutableState = MutableStateFlow(AuthState())
     override val state = mutableState.asStateFlow()
     private var activeLogin: Long? = null
+    private var restoreAttempted = false
     private var cleanupSequence = 0L
     private var activeCleanup: Long? = null
     // A failed read cannot establish that previous personal data was safely cleared.
@@ -65,6 +66,37 @@ class AuthRepositoryImpl(
         }
         if (written) checkpointDurable = true
         return written
+    }
+
+    /** One startup attempt; shares the login generation and logout cleanup barrier. */
+    override fun restoreSession() {
+        val generation = synchronized(lock) {
+            if ((restoreAttempted && !mutableState.value.canRestore) || interruptedAtStartup || activeLogin != null ||
+                mutableState.value.status != AuthStatus.SIGNED_OUT || mutableState.value.isCleaningUp) return
+            restoreAttempted = true
+            val next = mutableState.value.generation + 1
+            activeLogin = next
+            mutableState.value = AuthState(AuthStatus.SIGNING_IN, next)
+            next
+        }
+        try {
+            source.restore { restored ->
+                val identity = restored.identity
+                if (identity.isNullOrBlank()) {
+                    synchronized(lock) {
+                        if (activeLogin != generation) return@restore
+                        activeLogin = null
+                        if (mutableState.value.generation == generation) {
+                            mutableState.value = AuthState(generation = generation, canRestore = restored.retryable,
+                                failure = if (restored.retryable) AuthFailure.NETWORK else null)
+                        }
+                    }
+                    startCleanupIfReady()
+                } else completeLogin(generation, identity, null)
+            }
+        } catch (_: Exception) {
+            completeLogin(generation, "", AuthFailure.SERVICE)
+        }
     }
 
     override fun login(studentNumber: String, password: String) {

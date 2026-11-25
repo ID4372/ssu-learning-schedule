@@ -20,3 +20,11 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("ALTER TABLE learning_items ADD COLUMN description TEXT")
     }
 }
+
+/** Additive metadata migration: existing personal caches are preserved. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE learning_items ADD COLUMN pointsPossible REAL")
+        db.execSQL("ALTER TABLE learning_items ADD COLUMN submissionMethod TEXT")
+    }
+}

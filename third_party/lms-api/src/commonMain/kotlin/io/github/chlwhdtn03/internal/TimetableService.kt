@@ -17,23 +17,20 @@ internal class TimetableService(
         var context = webDynpro.openSession(TIMETABLE_URL, APP_NAME)
         val currentHtml = context.html
 
-        val yearControlId = Regex(
-            """<label\b[^>]*\bfor="([^"]+)"[^>]*>(?:(?!</?label\b).)*?학년도""",
-            RegexOption.IGNORE_CASE,
-        ).find(currentHtml)?.groupValues?.get(1)
-            ?: Regex("""id="([^"]+:VIW_MAIN\.PERYR)"""")
-                .find(currentHtml)?.groupValues?.get(1)
+        val yearControlId = controlIdForLabel(currentHtml, "학년도")
+            ?: htmlTags(currentHtml, "input").mapNotNull { it.htmlAttribute("id") }
+                .firstOrNull { it.endsWith(":VIW_MAIN.PERYR") }
             ?: DEFAULT_YEAR_CONTROL_ID
-        val semesterControlId = Regex(
-            """<label\b[^>]*\bfor="([^"]+)"[^>]*>(?:(?!</label>).)*?학기""",
-            RegexOption.IGNORE_CASE,
-        ).find(currentHtml)?.groupValues?.get(1)
-            ?: Regex("""id="([^"]+:VIW_MAIN\.PERID)"""")
-                .find(currentHtml)?.groupValues?.get(1)
+        val semesterControlId = controlIdForLabel(currentHtml, "학기")
+            ?: htmlTags(currentHtml, "input").mapNotNull { it.htmlAttribute("id") }
+                .firstOrNull { it.endsWith(":VIW_MAIN.PERID") }
             ?: DEFAULT_SEMESTER_CONTROL_ID
-        val searchButtonId = Regex(
+        val searchButtonId = htmlTags(currentHtml, "(?:div|button)")
+            .filter { it.htmlAttribute("ct") == "B" }.mapNotNull { it.htmlAttribute("id") }
+            .firstOrNull { it.endsWith(":VIW_MAIN.BTN_SEARCH") }
+            ?: Regex(
             """<(?:div|button)\b[^>]*\bid="([^"]+)"[^>]*ct="B"[^>]*>(?:(?!<(?:div|button)\b).)*?조회""",
-            RegexOption.IGNORE_CASE,
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         ).find(currentHtml)?.groupValues?.get(1)
             ?: Regex("""id="([^"]+:VIW_MAIN\.BTN_SEARCH)"""")
                 .find(currentHtml)?.groupValues?.get(1)
@@ -69,35 +66,12 @@ internal class TimetableService(
     }
 
     fun parseTimetable(html: String): Timetable {
-        val labelRegex = Regex(
-            """<label\b[^>]*for="([^"]+)"[^>]*>(?:(?!</label>)[\s\S])*?학년도""",
-            RegexOption.IGNORE_CASE,
-        )
-        val inputValueRegex = { id: String ->
-            Regex("""id="$id"[^>]*value="([^"]+)"""", RegexOption.IGNORE_CASE)
-        }
-        var year = ""
-        labelRegex.find(html)?.groupValues?.get(1)?.let { id ->
-            year = inputValueRegex(id).find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
-        }
-
-        val semesterLabelRegex = Regex(
-            """<label\b[^>]*for="([^"]+)"[^>]*>(?:(?!</label>)[\s\S])*?학기""",
-            RegexOption.IGNORE_CASE,
-        )
-        var semester = ""
-        semesterLabelRegex.find(html)?.groupValues?.get(1)?.let { id ->
-            semester =
-                inputValueRegex(id).find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
-        }
-        if (year.isBlank()) {
-            year = Regex("""value="([^"]*학년도)"""", RegexOption.IGNORE_CASE)
-                .find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
-        }
-        if (semester.isBlank()) {
-            semester = Regex("""value="([^"]*학기)"""", RegexOption.IGNORE_CASE)
-                .find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
-        }
+        var year = selectedControlValue(html, "학년도")
+        var semester = selectedControlValue(html, "학기")
+        if (year.isBlank()) year = htmlTags(html, "input").mapNotNull { it.htmlAttribute("value") }
+            .firstOrNull { it.matches(Regex("[1-9][0-9]{3}학년도")) }.orEmpty()
+        if (semester.isBlank()) semester = htmlTags(html, "input").mapNotNull { it.htmlAttribute("value") }
+            .firstOrNull { it in listOf("1학기", "2학기", "여름학기", "겨울학기") }.orEmpty()
 
         val tableContent = extractTimetableHtml(html)
         val headersByColumn = extractHeadersByColumn(tableContent)
@@ -106,26 +80,28 @@ internal class TimetableService(
         val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent
         val rowRegex = Regex("""<tr\b[^>]*>([\s\S]*?)</tr>""", RegexOption.IGNORE_CASE)
         val cellRegex = Regex(
-            """<td\b[^>]*cc="(\d+)"[^>]*>([\s\S]*?)</td>""",
+            """<td\b([^>]*)>([\s\S]*?)</td>""",
             RegexOption.IGNORE_CASE,
         )
         val cells = mutableListOf<TimetableCell>()
 
         for (rowMatch in rowRegex.findAll(body)) {
-            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).toList()
+            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).mapNotNull { cell ->
+                cell.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.groupValues[2] }
+            }.toList()
             if (rowCells.isEmpty()) continue
 
-            val periodText = rowCells.firstOrNull { it.groupValues[1] == "0" }
-                ?.groupValues?.get(2)?.stripHtmlTags().orEmpty()
+            val periodText = rowCells.firstOrNull { it.first == 0 }
+                ?.second?.stripHtmlTags().orEmpty()
             val periodParts = if (periodText.isBlank()) emptyList() else periodText.split("\n")
             val periodName = periodParts.getOrNull(0).orEmpty()
             val periodTime = periodParts.getOrNull(1).orEmpty()
 
             for (cellMatch in rowCells) {
-                val columnIndex = cellMatch.groupValues[1].toIntOrNull() ?: continue
+                val columnIndex = cellMatch.first
                 if (columnIndex == 0) continue
 
-                val cellHtml = cellMatch.groupValues[2]
+                val cellHtml = cellMatch.second
                 if (
                     cellHtml.contains("lsSTEmptyRow") ||
                     cellHtml.contains("비어있음") ||
@@ -156,25 +132,14 @@ internal class TimetableService(
     }
 
     private fun extractTimetableHtml(html: String): String {
-        val targetHeaderIndex = html.indexOf("title=\"월요일\"", ignoreCase = true).let {
-            if (it == -1) html.indexOf("title=\"월\"", ignoreCase = true) else it
-        }
-        if (targetHeaderIndex != -1) {
-            val controlIndex = html.lastIndexOf("ct=\"ST\"", targetHeaderIndex, ignoreCase = true)
-            val searchStart = if (controlIndex != -1) controlIndex else targetHeaderIndex
-            val tableStart = html.lastIndexOf("<table", searchStart, ignoreCase = true)
-            if (tableStart != -1) {
-                return html.substring(tableStart, findTableEnd(html, tableStart))
-            }
-        }
-        val smartTableMatch = Regex(
-            """<table\b[^>]*\bct="ST"[^>]*>""",
-            RegexOption.IGNORE_CASE,
-        ).find(html)
-        if (smartTableMatch != null) {
-            val tableStart = smartTableMatch.range.first
-            return html.substring(tableStart, findTableEnd(html, tableStart))
-        }
+        val tables = Regex("""<table\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html).toList()
+        val monday = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html)
+            .firstOrNull { it.value.htmlAttribute("title") in listOf("월", "월요일") }
+        val target = if (monday != null) {
+            tables.lastOrNull { it.range.first < monday.range.first && it.value.htmlAttribute("ct") == "ST" }
+                ?: tables.lastOrNull { it.range.first < monday.range.first }
+        } else tables.firstOrNull { it.value.htmlAttribute("ct") == "ST" }
+        if (target != null) return html.substring(target.range.first, findTableEnd(html, target.range.first))
         return html
     }
 
@@ -187,8 +152,6 @@ internal class TimetableService(
             ?: return emptyMap()
 
         val headerPattern = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE)
-        val ccPattern = Regex("""\bcc="(\d+)"""", RegexOption.IGNORE_CASE)
-        val titlePattern = Regex("""\btitle="([^"]+)"""", RegexOption.IGNORE_CASE)
         val dataPattern = Regex("""7:'([^']+)'""")
         val textPattern = Regex(
             """<span[^>]*ct="CP"[^>]*>([^<]+)</span>""",
@@ -198,9 +161,9 @@ internal class TimetableService(
         val result = linkedMapOf<Int, String>()
         headerPattern.findAll(headerScope).forEachIndexed { index, match ->
             val headerTag = match.value
-            val colIndex = ccPattern.find(headerTag)?.groupValues?.get(1)?.toIntOrNull() ?: index
+            val colIndex = headerTag.htmlAttribute("cc")?.toIntOrNull() ?: index
 
-            val titleValue = titlePattern.find(headerTag)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
+            val titleValue = headerTag.htmlAttribute("title")?.trim()
             val headerText = if (!titleValue.isNullOrEmpty()) {
                 titleValue
             } else {
