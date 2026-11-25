@@ -47,7 +47,7 @@ class RoomTimetableCache(private val database: AppDatabase,
     }
 
     override suspend fun failure(scope: CacheScope, attemptedAt: Instant, failure: TimetableFailure) =
-        coordinator.recordFailure(scope, attemptedAt.toEpochMilli(), SyncFailureCode.valueOf(failure.name))
+        coordinator.recordFailure(scope, attemptedAt.toEpochMilli(), TimetableFailureCodec.encode(failure))
 
     private fun restore(stored: StoredTimetable?): CachedTimetable? {
         if (stored == null) return null
@@ -81,6 +81,6 @@ class RoomTimetableCache(private val database: AppDatabase,
         }
         return CachedTimetable(snapshot, metadata.succeededAt?.let(Instant::ofEpochMilli),
             Instant.ofEpochMilli(metadata.attemptedAt), SyncAttemptResult.valueOf(metadata.result),
-            metadata.failureCode?.let(TimetableFailure::valueOf))
+            metadata.failureCode?.let(TimetableFailureCodec::decode))
     }
 }

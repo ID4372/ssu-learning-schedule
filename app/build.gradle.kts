@@ -31,6 +31,14 @@ android {
             matchingFallbacks += listOf("debug")
             signingConfig = signingConfigs.getByName("debug")
         }
+        // Local device handoff uses the developer's persistent debug key, independently of CI QA.
+        create("deviceQa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".deviceqa"
+            versionNameSuffix = "-deviceqa"
+            matchingFallbacks += listOf("debug")
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {
