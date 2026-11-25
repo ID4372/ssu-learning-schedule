@@ -8,11 +8,19 @@ import kr.ac.ssu.learningschedule.core.integration.lms.LmsErrorClassifier
 import kr.ac.ssu.learningschedule.core.integration.lms.LmsFailure
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure
 
-// A feature-owned copy isolates the Domain and UI from third-party DTOs.
+// Feature-owned DTOs isolate Domain/UI from the third-party LMS payload.
+// Never print remote timetable fields in diagnostics: they may contain private course details.
+// Keep data-class copy/equality behavior for callers; redact only the display representation.
 data class RemoteTimetableCell(val day: String?, val period: String?, val periodTime: String?,
-    val name: String?, val professor: String?, val time: String?, val classroom: String?)
-data class RemoteTimetable(val year: String?, val term: String?, val cells: List<RemoteTimetableCell>)
-data class TimetableRemoteResult(val timetable: RemoteTimetable? = null, val failure: TimetableFailure? = null)
+    val name: String?, val professor: String?, val time: String?, val classroom: String?) {
+    override fun toString(): String = "RemoteTimetableCell(redacted)"
+}
+data class RemoteTimetable(val year: String?, val term: String?, val cells: List<RemoteTimetableCell>) {
+    override fun toString(): String = "RemoteTimetable(redacted)"
+}
+data class TimetableRemoteResult(val timetable: RemoteTimetable? = null, val failure: TimetableFailure? = null) {
+    override fun toString(): String = "TimetableRemoteResult(redacted)"
+}
 fun interface TimetableRemoteDataSource {
     fun fetch(semester: Semester, isAuthorized: () -> Boolean, completion: (TimetableRemoteResult) -> Unit)
 }

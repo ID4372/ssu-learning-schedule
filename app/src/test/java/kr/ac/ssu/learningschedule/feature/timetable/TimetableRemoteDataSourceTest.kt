@@ -57,6 +57,30 @@ class TimetableRemoteDataSourceTest {
         val empty = source.fromApi(LmsTimetableResult(true, Timetable("2026", "2학기", emptyList())))
         assertNull(empty.failure); assertTrue(empty.timetable!!.cells.isEmpty())
     }
+    @Test fun remoteTimetableDtoToStringNeverPrintsPersonalFields() {
+        val sensitiveCourse = "SYNTHETIC_PRIVATE_COURSE_1234"
+        val sensitiveTeacher = "SYNTHETIC_PRIVATE_TEACHER_5678"
+        val sensitiveRoom = "SYNTHETIC_PRIVATE_ROOM_9012"
+        val cell = RemoteTimetableCell(
+            "MONDAY", "3교시", "10:30-11:20", sensitiveCourse, sensitiveTeacher, "10:30-11:45", sensitiveRoom
+        )
+        val timetable = RemoteTimetable("2026학년도", "2학기", listOf(cell))
+        val result = TimetableRemoteResult(timetable = timetable)
+        val diagnosticText = listOf(cell, timetable, result).joinToString("\n") { it.toString() }
+
+        for (secret in listOf(sensitiveCourse, sensitiveTeacher, sensitiveRoom)) {
+            assertFalse("DTO toString exposed synthetic private field", diagnosticText.contains(secret))
+        }
+        assertEquals("RemoteTimetableCell(redacted)", cell.toString())
+        assertEquals("RemoteTimetable(redacted)", timetable.toString())
+        assertEquals("TimetableRemoteResult(redacted)", result.toString())
+
+        // Redacting toString must not drop data or break data-class copy/equality semantics.
+        assertEquals(cell, cell.copy())
+        assertEquals(sensitiveCourse, cell.copy().name)
+        assertEquals(sensitiveTeacher, timetable.copy().cells.single().professor)
+        assertEquals(sensitiveRoom, result.copy().timetable!!.cells.single().classroom)
+    }
     private class RecordingGateway : LmsGateway {
         var year: String? = null
         var term: ApiSemester? = null
