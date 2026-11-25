@@ -7,6 +7,13 @@
 
 저장소 루트에서 `./gradlew.bat assembleDebug`(Windows) 또는 `sh ./gradlew assembleDebug`(macOS/Linux)를 실행합니다. JDK 17과 Android SDK 설정은 위 안내를 참고하세요. `poc/`는 별도 검증 프로젝트입니다.
 
+## 시연용 APK 및 인수 검증 (M5.5 진행 중)
+
+- [M5.5 시연용 APK·릴리스/인수 준비](docs/verification/M5_5_시연_APK_인수_준비_2026-11-25.md) — 빌드·GitHub Actions APK 다운로드 및 SHA-256 확인, 설치 안내, S01~S09 시연 체크리스트와 미검증 한계
+- [M5.4 실기기 검증 계획](docs/verification/M5_4_실기기_성능_위젯_검증_계획.md) — 앱 첫 화면/위젯 2초 목표, 두 위젯, 절전·재부팅·접근성 등 13개 실제 기기 점검 시나리오
+- Android CI는 `app-debug.apk`와 `BUILD_INFO.txt`를 설치·QA용 아티팩트로 게시하도록 설정되어 있습니다. **Debug 빌드**이며 릴리스용 서명 앱이나 기기 검증 완료를 뜻하지 않습니다.
+- 물리 기기·학교 실계정 검증을 실행하지 못한 항목은 `UNVERIFIED`로 기록하고 Issue [#39](https://github.com/ID4372/ssu-learning-schedule/issues/39)와 [#40](https://github.com/ID4372/ssu-learning-schedule/issues/40)에서 계속 추적합니다.
+
 ## 설계 문서
 
 - [화면설계서 V2 (9개 화면)](docs/ux/screen-specs/README.md) — 화면별 이미지와 기능 명세 (1차 개발 기준본)
