@@ -24,3 +24,7 @@ keystore.properties
 .DS_Store
 Thumbs.db
 .worktrees/
+
+# Offline Python verification helpers
+__pycache__/
+*.py[cod]
