@@ -51,6 +51,9 @@ import kr.ac.ssu.learningschedule.feature.learning.domain.repository.LearningQue
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel
 import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LiveLearningListScreen
 import kr.ac.ssu.learningschedule.feature.learning.presentation.detail.*
+import kr.ac.ssu.learningschedule.core.platform.browser.ExternalLinkLauncher
+import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.CourseLink
+import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.ResolveCourseLinkUseCase
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -351,7 +354,28 @@ internal fun AuthenticatedNavHost(
                         LiveTimetableScreen(timetableModel, openClass)
                     }
                     composable("class-detail/{selectionToken}") { detailEntry ->
-                        ClassDetailScreen(timetableState, detailEntry.arguments?.getString("selectionToken"))
+                        val token = detailEntry.arguments?.getString("selectionToken")
+                        val context = LocalContext.current
+                        ClassDetailScreen(
+                            timetableState, token,
+                            courseOptions = classCourseOptions(timetableState, token, learningState),
+                            openCourse = { courseId ->
+                                val current = learningModel.currentState()
+                                val options = classCourseOptions(timetableState, token, current)
+                                if (!timetableModel.isCurrentDetail(token) ||
+                                    current.selection.session != timetableState.selection.session ||
+                                    current.selection.selected?.lmsTermId != timetableState.selection.selected?.lmsTermId ||
+                                    current.selection.selectionGeneration != timetableState.selection.selectionGeneration ||
+                                    !current.canQuery || current.expired) false
+                                else if (courseId == null) {
+                                    ExternalLinkLauncher(context).open("https://canvas.ssu.ac.kr/")
+                                } else if (options.none { it.id == courseId }) false
+                                else {
+                                    val link = ResolveCourseLinkUseCase().selectedCourse(courseId)
+                                    link is CourseLink.Available && ExternalLinkLauncher(context).open(link.url)
+                                }
+                            }
+                        )
                     }
                     composable(AppDestination.NOTICE.route) { LiveNoticeListScreen(appNoticeViewModel(noticeRepository)) }
                     composable(AppDestination.LEARNING.route) {

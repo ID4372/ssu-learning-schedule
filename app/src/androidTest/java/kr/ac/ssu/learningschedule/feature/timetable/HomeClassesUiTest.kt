@@ -20,6 +20,7 @@ import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableObservation
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.*
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassDetailScreen
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.detail.ClassCourseOption
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -118,5 +119,26 @@ class HomeClassesUiTest {
     @Test fun productionDetailWithUrlStillDisablesLink() {
         compose.setContent { ClassDetailScreen(TimetableUiState(detailToken = "opaque", detail = entries[0]), "opaque") }
         compose.onNodeWithText("LMS 강좌 바로가기").performScrollTo().assertIsNotEnabled()
+    }
+    @Test fun unmatchedCourseOffersManualChoiceWithoutOpeningByName() {
+        val opened = mutableListOf<Int?>()
+        compose.setContent {
+            ClassDetailScreen(TimetableUiState(detailToken = "opaque", detail = entries[0]), "opaque",
+                courseOptions = listOf(ClassCourseOption(1001, "합성 A"), ClassCourseOption(1002, "합성 A")),
+                openCourse = { opened.add(it); true })
+        }
+        compose.onNodeWithText("강좌 선택해서 열기").performScrollTo().performClick()
+        assertTrue(opened.isEmpty())
+        compose.onNodeWithText("합성 A · 강좌 번호 1002").performClick()
+        compose.runOnIdle { assertEquals(listOf(1002), opened) }
+    }
+    @Test fun noFetchedCoursesStillOffersLmsHome() {
+        var opened = false
+        compose.setContent {
+            ClassDetailScreen(TimetableUiState(detailToken = "opaque", detail = entries[0]), "opaque",
+                openCourse = { opened = it == null; true })
+        }
+        compose.onNodeWithText("학교 LMS 열기").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(opened) }
     }
 }

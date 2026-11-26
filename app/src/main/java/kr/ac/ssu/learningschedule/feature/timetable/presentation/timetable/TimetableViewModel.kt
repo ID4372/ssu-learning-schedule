@@ -89,6 +89,14 @@ class TimetableViewModel(
         return token
     }
 
+    /** Recheck source state when an external-link click arrives before the next UI emission. */
+    fun isCurrentDetail(token: String?): Boolean {
+        val selected = selectedClass.value ?: return false
+        return token != null && selected.token == token &&
+            resolveTimetableEntry(selected.key, repository.state.value, semesters.state.value,
+                auth.state.value.session) != null
+    }
+
     fun refresh() { viewModelScope.launch { repository.refresh() } }
     fun bind(expected: SemesterSelectionState, year: String, term: String) {
         val number = year.toIntOrNull() ?: return

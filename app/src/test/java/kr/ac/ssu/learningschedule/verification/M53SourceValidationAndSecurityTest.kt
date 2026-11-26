@@ -216,9 +216,9 @@ class M53SourceValidationAndSecurityTest {
 
     @Test
     fun originalUrlResolversStrictlyValidateHostSchemeAndBoundIdentifiers() {
-        // S04 강좌 링크: 운영 기본 계약은 공식 계약 검증 전까지 차단
+        // S04 강좌 링크: 공식 학교 안내에서 확인한 Canvas 강좌 경로만 허용
         val courseResolver = ResolveCourseLinkUseCase()
-        assertTrue(courseResolver(Subject("합성과목", "https://canvas.ssu.ac.kr/courses/1001")) is CourseLink.Unavailable)
+        assertTrue(courseResolver(Subject("합성과목", "https://canvas.ssu.ac.kr/courses/1001")) is CourseLink.Available)
 
         // S06 학습 원문 링크: 강좌 ID + sourceKey 일치 HTTPS canvas.ssu.ac.kr만 허용
         val learningResolver = ResolveLearningItemLinkUseCase()
