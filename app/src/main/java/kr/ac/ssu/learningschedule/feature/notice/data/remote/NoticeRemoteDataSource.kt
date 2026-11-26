@@ -1,6 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.notice.data.remote
 
 import java.io.IOException
+import java.nio.channels.UnresolvedAddressException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -24,6 +25,9 @@ class NoticeRemoteDataSource(private val client: NoticeClient) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
+            return RemoteNoticeResult(failure = NoticeStatus.NETWORK_ERROR)
+        } catch (_: UnresolvedAddressException) {
+            // CIO can report DNS failure as a channel error rather than IOException.
             return RemoteNoticeResult(failure = NoticeStatus.NETWORK_ERROR)
         }
         if (response.status !in 200..299) {

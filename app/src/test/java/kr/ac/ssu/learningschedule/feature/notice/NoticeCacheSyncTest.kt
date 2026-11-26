@@ -1,6 +1,7 @@
 package kr.ac.ssu.learningschedule.feature.notice
 
 import java.io.IOException
+import java.nio.channels.UnresolvedAddressException
 import java.time.Instant
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -70,6 +71,23 @@ class NoticeCacheSyncTest {
         assertEquals(NoticeStatus.EMPTY, cache.read(a)!!.status)
         assertTrue(cache.read(a)!!.notices.isEmpty())
         assertEquals(old.notices, cache.read(b)!!.notices)
+    }
+
+    @Test fun dnsFailureRetainsCachedNoticesAndLastSuccess() = runTest {
+        val cache = MemoryCache()
+        var offline = false
+        val repo = repository(cache) {
+            if (offline) throw UnresolvedAddressException()
+            NoticeHttpResponse(200, body())
+        }
+        repo.refresh()
+        val previous = cache.read(NoticeScope())!!
+        offline = true
+        repo.refresh()
+        val failed = cache.read(NoticeScope())!!
+        assertEquals(NoticeStatus.NETWORK_ERROR, failed.status)
+        assertEquals(previous.notices, failed.notices)
+        assertEquals(previous.succeededAt, failed.succeededAt)
     }
 
     @Test fun storageFailureNeverPublishesNetworkSuccessAndRetainsPreviousSnapshot() = runTest {
