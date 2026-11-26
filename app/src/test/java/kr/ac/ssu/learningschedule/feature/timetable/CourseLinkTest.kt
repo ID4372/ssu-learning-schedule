@@ -26,7 +26,26 @@ class CourseLinkTest {
             "https://courses.example.test/token/synthetic", "https://courses.example.test:8443/course/1",
             "https://courses.example.test.evil.test/course/1").forEach { assertTrue(resolve(it) is CourseLink.Unavailable) }
     }
-    @Test fun productionPolicyIsDisabledEvenWithSyntheticUrl() {
+    @Test fun productionPolicyRejectsUnverifiedHost() {
         assertTrue(ResolveCourseLinkUseCase()(Subject("동명", "https://courses.example.test/course/1")) is CourseLink.Unavailable)
+    }
+    @Test fun officialCanvasCourseAndSelectedPositiveIdAreAllowed() {
+        val production = ResolveCourseLinkUseCase()
+        assertEquals("https://canvas.ssu.ac.kr/courses/1001",
+            (production.selectedCourse(1001) as CourseLink.Available).url)
+        assertTrue(production(Subject("과목", "https://canvas.ssu.ac.kr/courses/1001")) is CourseLink.Available)
+        assertTrue(production.selectedCourse(0) is CourseLink.Unavailable)
+        assertTrue(production.selectedCourse(-1) is CourseLink.Unavailable)
+    }
+    @Test fun officialHostDoesNotAllowOtherPathsOrForwardCredentials() {
+        val production = ResolveCourseLinkUseCase()
+        listOf("http://canvas.ssu.ac.kr/courses/1001", "https://lms.ssu.ac.kr/courses/1001",
+            "https://canvas.ssu.ac.kr.evil.test/courses/1001", "https://canvas.ssu.ac.kr/courses/0",
+            "https://canvas.ssu.ac.kr/courses/01", "https://canvas.ssu.ac.kr/courses/1001/assignments/7",
+            "https://canvas.ssu.ac.kr/courses/%31", "https://canvas.ssu.ac.kr/courses/1001?token=x",
+            "https://canvas.ssu.ac.kr/courses/1001#x", "https://x@canvas.ssu.ac.kr/courses/1001",
+            "https://canvas.ssu.ac.kr:8443/courses/1001").forEach {
+            assertTrue(it, production(Subject("과목", it)) is CourseLink.Unavailable)
+        }
     }
 }

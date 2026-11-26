@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,6 +47,8 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.forma
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.subjectColorIndex
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.timetablePalette
 
+internal data class ClassCourseOption(val id: Int, val name: String)
+
 /** Debug-only preview calls this with no authenticated state. Release uses the live overload. */
 @Composable
 internal fun ClassDetailScreen() {
@@ -56,12 +60,47 @@ internal fun ClassDetailScreen(
     state: TimetableUiState,
     token: String?,
     resolveLink: ResolveCourseLinkUseCase = ResolveCourseLinkUseCase(),
-    launchLink: ((CourseLink.Available) -> Boolean)? = null
+    launchLink: ((CourseLink.Available) -> Boolean)? = null,
+    courseOptions: List<ClassCourseOption> = emptyList(),
+    openCourse: ((Int?) -> Boolean)? = null
 ) {
     val palette = timetablePalette()
     val entry = state.detail.takeIf { token != null && state.detailToken == token }
     val context = LocalContext.current
     var launchFailed by remember(entry?.key, token) { mutableStateOf(false) }
+    var choosingCourse by remember(entry?.key, token) { mutableStateOf(false) }
+    val hasCoursePicker = openCourse != null && courseOptions.isNotEmpty()
+
+    if (choosingCourse && entry != null && hasCoursePicker) {
+        AlertDialog(
+            onDismissRequest = { choosingCourse = false },
+            title = { Text("LMS 강좌 선택") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("현재 학기에서 불러온 강좌입니다. 과목명과 분반을 확인해 선택해 주세요.")
+                    courseOptions.forEach { course ->
+                        TextButton(
+                            onClick = {
+                                choosingCourse = false
+                                launchFailed = openCourse?.invoke(course.id) != true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (courseOptions.count { it.name == course.name } > 1)
+                                "${course.name} · 강좌 번호 ${course.id}" else course.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    choosingCourse = false
+                    launchFailed = openCourse?.invoke(null) != true
+                }) { Text("학교 LMS 열기") }
+            },
+            dismissButton = { TextButton(onClick = { choosingCourse = false }) { Text("취소") } }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -245,7 +284,7 @@ internal fun ClassDetailScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = if (linkAvailable) "연결 가능" else "주소 미등록",
+                            text = if (linkAvailable) "연결 가능" else "강좌 선택 필요",
                             color = if (linkAvailable) palette.accent else palette.textSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
@@ -256,9 +295,13 @@ internal fun ClassDetailScreen(
                             if (link is CourseLink.Available) {
                                 launchFailed = !(launchLink?.invoke(link)
                                     ?: ExternalLinkLauncher(context).open(link.url))
+                            } else if (hasCoursePicker) {
+                                choosingCourse = true
+                            } else if (openCourse != null) {
+                                launchFailed = !openCourse(null)
                             }
                         },
-                        enabled = linkAvailable,
+                        enabled = linkAvailable || openCourse != null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 50.dp),
@@ -271,14 +314,17 @@ internal fun ClassDetailScreen(
                         )
                     ) {
                         Text(
-                            text = "LMS 강좌 바로가기",
+                            text = if (linkAvailable || openCourse == null) "LMS 강좌 바로가기"
+                                else if (hasCoursePicker) "강좌 선택해서 열기" else "학교 LMS 열기",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
                     if (link is CourseLink.Unavailable) {
                         Text(
-                            text = link.reason,
+                            text = if (hasCoursePicker) "시간표와 자동 연결되지 않은 과목입니다. LMS 강좌를 직접 선택해 열 수 있습니다."
+                                else if (openCourse != null) "불러온 LMS 강좌가 없습니다. 학교 LMS에서 강좌를 선택해 주세요."
+                                else link.reason,
                             color = palette.textSecondary,
                             fontSize = 11.5.sp
                         )
