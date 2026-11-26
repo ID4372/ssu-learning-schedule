@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -230,9 +232,7 @@ private fun PreviewNavHost(
                     },
                     actions = {
                         if (isPreview && destination != AppDestination.SETTINGS) {
-                            TextButton(onClick = { navController.open(AppDestination.SETTINGS) }) {
-                                Text("설정")
-                            }
+                            SettingsNavigationButton(onClick = { navController.open(AppDestination.SETTINGS) })
                         }
                     }
                 )
@@ -328,7 +328,13 @@ internal fun PrimaryNavigation(
             NavigationBarItem(
                 selected = primary == selected,
                 onClick = { navController.openPrimary(primary) },
-                icon = { Text(primary.title.take(1)) },
+                icon = {
+                    Icon(
+                        imageVector = primary.navigationIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(30.dp)
+                    )
+                },
                 label = { Text(primary.title) }
             )
         }

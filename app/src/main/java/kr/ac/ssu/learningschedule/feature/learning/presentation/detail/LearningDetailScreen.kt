@@ -91,12 +91,12 @@ internal fun formatDetailTimeKst(instant: Instant): String {
     } else {
         KST_TIME_HMS_FORMATTER.format(instant)
     }
-    return "$time KST"
+    return time
 }
 
 internal fun formatDetailCompactKst(instant: Instant): String = KST_COMPACT_FORMATTER.format(instant)
 
-internal fun formatDetailFullHmKst(instant: Instant): String = "${KST_FULL_HM_FORMATTER.format(instant)} KST"
+internal fun formatDetailFullHmKst(instant: Instant): String = KST_FULL_HM_FORMATTER.format(instant)
 
 internal fun formatPointsPossible(points: Double): String {
     return if (floor(points) == points) "${points.toLong()}점" else "${points}점"
@@ -506,7 +506,7 @@ private fun DeadlineInfoSection(
                         val rangeEnd = period.lockAt ?: period.lateAt
                         if (period.unlockAt != null && rangeEnd != null) {
                             Text(
-                                text = "이용 가능 · ${formatDetailCompactKst(period.unlockAt)} ~ ${formatDetailCompactKst(rangeEnd)} (KST)",
+                                text = "이용 가능 · ${formatDetailCompactKst(period.unlockAt)} ~ ${formatDetailCompactKst(rangeEnd)}",
                                 color = palette.textSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
@@ -529,7 +529,7 @@ private fun DeadlineInfoSection(
                         }
                         if (period.lockAt != null) {
                             Text(
-                                text = "${formatDetailCompactKst(period.lockAt)} 이후 잠김 (KST)",
+                                text = "${formatDetailCompactKst(period.lockAt)} 이후 잠김",
                                 color = palette.dangerText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,

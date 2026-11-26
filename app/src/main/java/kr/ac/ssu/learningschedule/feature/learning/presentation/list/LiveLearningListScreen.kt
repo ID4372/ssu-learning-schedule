@@ -350,7 +350,7 @@ private fun LearningHeader(
         }
 
         Text(
-            text = "$semesterName · 과제와 영상 강의",
+            text = semesterName,
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant
         )
@@ -843,7 +843,7 @@ private fun LearningFooterInfoCard(
                 color = scheme.onSurfaceVariant
             )
             Text(
-                text = "일반 마감의 명시된 시간대만 KST로 표시합니다. 지각 제출·접근 잠금 시각은 일반 마감으로 사용하지 않습니다.",
+                text = "일반 마감의 명시된 시간대를 한국 시간으로 표시합니다. 지각 제출·접근 잠금 시각은 일반 마감으로 사용하지 않습니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant
             )

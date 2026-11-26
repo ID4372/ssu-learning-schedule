@@ -45,7 +45,7 @@ class HomeClassesUiTest {
             compose.onNode(hasText(entry.title) and hasClickAction()).performClick()
         }
         assertEquals(entries.map { it.key }, clicked)
-        compose.onNodeWithText("API 해석 시간표 기준 · 공식 u-SAINT 대조 필요").assertExists()
+        compose.onNodeWithText("API 해석 시간표 기준 · 공식 u-SAINT 대조 필요").assertDoesNotExist()
     }
     @Test fun missingSnapshotDoesNotClaimNormalEmptyAndLogoutDropsCards() {
         val state = mutableStateOf(TimetableUiState(entries = entries, hasSnapshot = true))

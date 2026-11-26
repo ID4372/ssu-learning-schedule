@@ -284,7 +284,7 @@ internal fun AuthenticatedNavHost(
                             }
                         }, actions = {
                             if (destination != AppDestination.SETTINGS) {
-                                TextButton(onClick = { controller.open(AppDestination.SETTINGS) }) { Text("설정") }
+                                SettingsNavigationButton(onClick = { controller.open(AppDestination.SETTINGS) })
                             }
                         })
                         if (selectionFailed) Text("항목이 변경되었거나 식별할 수 없습니다. 다시 조회한 뒤 선택해 주세요.")

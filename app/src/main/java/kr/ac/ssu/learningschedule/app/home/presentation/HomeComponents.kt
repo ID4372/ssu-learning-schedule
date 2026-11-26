@@ -49,7 +49,7 @@ internal fun formatHomeHeaderDateKst(instant: Instant): String =
     HOME_HEADER_DATE_FORMATTER.format(instant)
 
 internal fun formatHomeDeadlineKst(instant: Instant): String =
-    "${HOME_COMPACT_DEADLINE_FORMATTER.format(instant)} KST"
+    HOME_COMPACT_DEADLINE_FORMATTER.format(instant)
 
 internal fun formatRemainingDeadlineLabel(remaining: Duration): String {
     if (remaining.isNegative) return "마감 지남"

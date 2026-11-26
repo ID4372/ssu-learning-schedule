@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kr.ac.ssu.learningschedule.core.ui.PreparationContent
 import kr.ac.ssu.learningschedule.core.ui.design.LocalPlannerColors
 import kr.ac.ssu.learningschedule.core.ui.design.PlannerSpacing
@@ -139,7 +142,7 @@ private fun TimetableStatusFooter(timetable: TimetableUiState) {
         )
         timetable.lastSuccess?.let {
             Text(
-                text = "시간표 마지막 원본 조회 성공 (UTC): $it",
+                text = "시간표 마지막 원본 조회 성공: ${formatHomeRefreshTime(it)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -155,3 +158,10 @@ internal fun HomeScreen(onPreviewClass: () -> Unit, onPreviewLearning: () -> Uni
         OutlinedButton(onClick = onPreviewLearning) { Text("학습 항목 상세 미리보기") }
     }
 }
+
+private val homeRefreshTimeFormat = DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm")
+    .withZone(ZoneId.of("Asia/Seoul"))
+
+private fun formatHomeRefreshTime(raw: String): String = runCatching {
+    homeRefreshTimeFormat.format(Instant.parse(raw))
+}.getOrDefault(raw)

@@ -118,7 +118,7 @@ class LearningDeadlineTest {
         val original = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
-            assertEquals("2026-11-22 00:00:00 KST", formatLearningDeadlineKst(now))
+            assertEquals("2026-11-22 00:00:00", formatLearningDeadlineKst(now))
         } finally { TimeZone.setDefault(original) }
     }
 }

@@ -14,11 +14,11 @@ private val deadlineFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss
 private val shortDeadlineFormatter = DateTimeFormatter.ofPattern("MM/dd HH:mm", Locale.ROOT)
     .withZone(kstZone)
 
-/** Explicit KST rendering shared by subsequent learning screens, independent of device zone. */
-fun formatLearningDeadlineKst(dueAt: Instant): String = deadlineFormatter.format(dueAt) + " KST"
+/** Korean local time without a repeated zone label, shared by subsequent learning screens, independent of device zone. */
+fun formatLearningDeadlineKst(dueAt: Instant): String = deadlineFormatter.format(dueAt)
 
-/** Compact readable KST deadline for S05 list cards (e.g. `11/23 22:00 KST`). */
-fun formatLearningDeadlineShortKst(dueAt: Instant): String = shortDeadlineFormatter.format(dueAt) + " KST"
+/** Compact readable KST deadline for S05 list cards (e.g. `11/23 22:00`). */
+fun formatLearningDeadlineShortKst(dueAt: Instant): String = shortDeadlineFormatter.format(dueAt)
 
 /** Honest remaining-time label for upcoming deadlines; empty for null or negative durations. */
 fun formatRemainingTimeLabel(remaining: Duration?): String {

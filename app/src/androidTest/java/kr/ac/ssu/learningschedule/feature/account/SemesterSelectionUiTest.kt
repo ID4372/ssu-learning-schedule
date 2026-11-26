@@ -8,6 +8,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.*
+import kr.ac.ssu.learningschedule.feature.learning.domain.repository.*
+import kr.ac.ssu.learningschedule.feature.learning.presentation.list.LearningListViewModel
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.*
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.TimetableViewModel
+import kr.ac.ssu.learningschedule.feature.notice.domain.repository.*
 import kr.ac.ssu.learningschedule.app.navigation.AppNavHost
 import kr.ac.ssu.learningschedule.app.theme.SsuScheduleTheme
 import kr.ac.ssu.learningschedule.feature.account.data.integration.AuthDataSource
@@ -37,7 +43,19 @@ class SemesterSelectionUiTest {
     }
     private val login = LoginViewModel(auth)
 
-    @After fun close() { semesters.close(); login.viewModelScope.cancel() }
+    private lateinit var learning: LearningListViewModel
+    private lateinit var timetable: TimetableViewModel
+    private val notices = object : NoticeRepository {
+        override fun fetch(scope: NoticeScope) = flowOf(NoticeResult(scope, NoticeStatus.EMPTY))
+        override suspend fun fetchCategories() = NoticeCategoriesResult(NoticeStatus.EMPTY)
+        override fun observe(scope: NoticeScope) = flowOf(NoticeSnapshot(scope, status = NoticeStatus.EMPTY))
+        override suspend fun refresh(scope: NoticeScope) = Unit
+    }
+    @After fun close() {
+        if (this::learning.isInitialized) learning.viewModelScope.cancel()
+        if (this::timetable.isInitialized) timetable.viewModelScope.cancel()
+        semesters.close(); login.viewModelScope.cancel()
+    }
 
     @Test fun listLoadingEmptyNetworkRetryAndExpirationAreDistinct() {
         launch()
@@ -101,9 +119,19 @@ class SemesterSelectionUiTest {
 
     private fun launch() {
         semesters = SemesterUiHarness(auth)
+        // Semester navigation tests use no school/public network or production authentication state.
+        learning = LearningListViewModel(object : LearningRepository {
+            override val state = MutableStateFlow(LearningState())
+            override suspend fun refresh(query: LearningQuery) = Unit
+        }, semesters.repository, auth)
+        timetable = TimetableViewModel(object : TimetableRepository {
+            override val state = MutableStateFlow(TimetableState())
+            override suspend fun refresh() = Unit
+        }, semesters.repository, auth)
         compose.runOnIdle { auth.login("synthetic-A", "synthetic-password") }
         compose.setContent {
-            SsuScheduleTheme { AppNavHost(isPreviewEnabled = false, loginViewModel = login, semesterViewModel = semesters.model) }
+            SsuScheduleTheme { AppNavHost(isPreviewEnabled = false, loginViewModel = login, semesterViewModel = semesters.model,
+                learningViewModel = learning, timetableViewModel = timetable, noticeRepository = notices) }
         }
         compose.waitUntil { semesters.callback != null }
     }
@@ -115,7 +143,7 @@ class SemesterSelectionUiTest {
         compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))[index].performScrollTo().performClick()
     }
     private fun click(text: String) {
-        val node = compose.onNode(hasText(text) and hasClickAction())
+        val node = compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction())
         if (text != "설정" && text != "뒤로") node.performScrollTo()
         node.performClick()
         compose.waitForIdle()

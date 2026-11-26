@@ -84,7 +84,7 @@ class LearningNavigationUiTest {
         "합성 과목", false, listOf(RemoteLearningItem("assignment", 1, null, null, title, null,
             LearningDeadlines("2026-11-30T00:00:00Z", null, null, null, null))))))
     private fun click(text: String, scroll: Boolean = false) {
-        val node = compose.onNode(hasText(text) and hasClickAction())
+        val node = compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction())
         if (scroll) node.performScrollTo()
         node.performClick(); compose.waitForIdle()
     }
@@ -398,8 +398,8 @@ class LearningNavigationUiTest {
             }
         }
         compose.onNodeWithText("과제 5. 아키텍처 설계").assertIsDisplayed()
-        compose.onNodeWithText("23:59 KST").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("11/21 23:59 이후 잠김 (KST)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("23:59").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("11/21 23:59 이후 잠김").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("요구사항 기반 아키텍처 설계 안내문입니다.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("모듈별 아키텍처").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("alert('xss')").assertDoesNotExist()
