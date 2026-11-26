@@ -60,7 +60,7 @@ class LearningListPresentationTest {
         val state = learningListState(source, selection, auth, filters(), now)
         assertEquals(listOf(anonymous, anonymous, edge, later, expired, unknown), state.entries)
         assertEquals(7, source.entries.size)
-        assertEquals("2026-11-21 09:00:00 KST", formatLearningDeadlineKst(now))
+        assertEquals("2026-11-21 09:00:00", formatLearningDeadlineKst(now))
     }
 
     @Test fun loadingEmptyFilterEmptyPartialAndEveryFailureStayDistinctAndKeepMetadata() {
@@ -138,9 +138,9 @@ class LearningListPresentationTest {
 
     @Test fun shortKstDeadlineAndRemainingTimeLabelsHandleAllBoundaries() {
         // 2026-11-21T00:00:00Z == 2026-11-21 09:00 KST
-        assertEquals("11/21 09:00 KST", formatLearningDeadlineShortKst(now))
+        assertEquals("11/21 09:00", formatLearningDeadlineShortKst(now))
         // Midnight rollover into next day in KST: 2026-11-21T15:30:00Z == 2026-11-22 00:30 KST
-        assertEquals("11/22 00:30 KST", formatLearningDeadlineShortKst(Instant.parse("2026-11-21T15:30:00Z")))
+        assertEquals("11/22 00:30", formatLearningDeadlineShortKst(Instant.parse("2026-11-21T15:30:00Z")))
 
         assertEquals("", formatRemainingTimeLabel(null))
         assertEquals("", formatRemainingTimeLabel(Duration.ofSeconds(-1)))

@@ -289,8 +289,8 @@ class LearningDescriptionSanitizerTest {
             val lock = "2026-11-21T14:59:00Z" // 2026-11-21 23:59 KST
 
             assertEquals("2026년 11월 15일", formatDetailDateKst(due))
-            assertEquals("23:59 KST", formatDetailTimeKst(due))
-            assertEquals("23:59:30 KST", formatDetailTimeKst(due.plusSeconds(30)))
+            assertEquals("23:59", formatDetailTimeKst(due))
+            assertEquals("23:59:30", formatDetailTimeKst(due.plusSeconds(30)))
 
             val period = resolveLearningPeriodInfo(
                 dueAt = due,
@@ -305,7 +305,7 @@ class LearningDescriptionSanitizerTest {
             assertNotNull(period.lateAt)
             assertNotNull(period.lockAt)
             assertEquals("11/03 00:00", formatDetailCompactKst(period.unlockAt!!))
-            assertEquals("2026-11-18 23:59 KST", formatDetailFullHmKst(period.lateAt!!))
+            assertEquals("2026-11-18 23:59", formatDetailFullHmKst(period.lateAt!!))
             assertEquals("11/21 23:59", formatDetailCompactKst(period.lockAt!!))
 
             // When lateAt equals dueAt, do not duplicate it as a separate late deadline.

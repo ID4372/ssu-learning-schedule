@@ -149,7 +149,7 @@ class HomeDashboardPolicyTest {
         assertEquals("5일 남음", formatRemainingDeadlineLabel(Duration.ofHours(120)))
 
         assertTrue(formatHomeHeaderDateKst(baseNow).contains("11월 23일"))
-        assertTrue(formatHomeDeadlineKst(baseNow).endsWith("14:00 KST"))
+        assertTrue(formatHomeDeadlineKst(baseNow).endsWith("14:00"))
     }
 
     @Test

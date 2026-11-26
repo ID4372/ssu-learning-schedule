@@ -253,7 +253,6 @@ internal fun ThemeSettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(PlannerSpacing.sm)) {
         SettingsSectionHeader(
             title = "화면 테마",
-            meta = "변경 즉시 저장",
             subtitle = "라이트·다크 모드를 선택하세요."
         )
         SettingsCard {
@@ -439,7 +438,6 @@ internal fun DeadlineHealthBarSettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(PlannerSpacing.sm)) {
         SettingsSectionHeader(
             title = "마감 체력바 기준",
-            meta = "변경 즉시 저장",
             subtitle = "홈·학습 목록·학습 상세에 공통 적용"
         )
         SettingsCard {
@@ -665,7 +663,6 @@ internal fun WidgetDisplaySettingsSection(
     Column(verticalArrangement = Arrangement.spacedBy(PlannerSpacing.sm)) {
         SettingsSectionHeader(
             title = "홈 화면 위젯",
-            meta = "변경 즉시 저장",
             subtitle = "위젯에 표시할 일정 종류를 선택해 주세요."
         )
 

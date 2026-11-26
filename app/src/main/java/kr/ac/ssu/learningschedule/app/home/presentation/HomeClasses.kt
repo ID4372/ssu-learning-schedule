@@ -105,11 +105,6 @@ internal fun HomeClassCards(
                 )
             }
         }
-        Text(
-            text = "API 해석 시간표 기준 · 공식 u-SAINT 대조 필요",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 

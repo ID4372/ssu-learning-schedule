@@ -168,8 +168,8 @@ class LearningScreenTest {
         scroll("네트워크 조회 실패 · 이전 결과가 있으면 유지합니다.").assertIsDisplayed()
         scroll("저장된 캐시 표시 중 · 현재 원본과 다를 수 있습니다.").assertIsDisplayed()
         scroll("합성 항목 10-1").assertIsDisplayed()
-        scroll("과목 마지막 조회 성공: 1970-01-01 09:00:00 KST").assertIsDisplayed()
-        scroll("마지막 전체 조회 성공: 1970-01-01 09:00:00 KST").assertIsDisplayed()
+        scroll("과목 마지막 조회 성공: 1970-01-01 09:00:00").assertIsDisplayed()
+        scroll("마지막 전체 조회 성공: 1970-01-01 09:00:00").assertIsDisplayed()
         compose.runOnIdle { state = ui(LearningStatus.PARTIAL, listOf(row(10, 1)), cached = true) }
         scroll("일부 조회 실패 또는 원본 정보 불완전").assertIsDisplayed()
         compose.onNodeWithTag("learning_filter_empty").assertDoesNotExist()
@@ -257,7 +257,7 @@ class LearningScreenTest {
         scroll("LMS에 마감 시각이 제공되지 않았어요").assertIsDisplayed()
         // The V3 card embeds its KST deadline in the subject/type summary text.
         scroll("합성 항목 10-1").assertIsDisplayed()
-        compose.onAllNodesWithText("11/21 09:00 KST", substring = true).onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText("11/21 09:00", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test fun compactDarkLargeTextKeepsFiltersCardsAndWarningsReachable() {

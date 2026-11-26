@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kr.ac.ssu.learningschedule.core.ui.design.PlannerShapes
 import kr.ac.ssu.learningschedule.core.ui.design.PlannerSpacing
 import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterListStatus
@@ -116,7 +118,7 @@ internal fun SemesterSelectionContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "기간: ${option.startsAt ?: "정보 없음"} ~ ${option.endsAt ?: "정보 없음"}",
+                        text = "${formatSemesterDate(option.startsAt)} ~ ${formatSemesterDate(option.endsAt)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -154,4 +156,14 @@ internal fun SemesterSelectionContent(
             Text("학기 목록 다시 조회")
         }
     }
+}
+
+private val semesterDateFormat = DateTimeFormatter.ofPattern("yyyy.MM.dd")
+
+private fun formatSemesterDate(raw: String?): String {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return "정보 없음"
+    // Semester boundaries are calendar dates; keep the source date without a time-zone shift.
+    return runCatching {
+        LocalDate.parse(value.take(10)).format(semesterDateFormat)
+    }.getOrDefault(value)
 }

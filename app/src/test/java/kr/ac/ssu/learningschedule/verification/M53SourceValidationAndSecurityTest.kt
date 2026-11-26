@@ -159,8 +159,8 @@ class M53SourceValidationAndSecurityTest {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
             val beforeMidnightKst = Instant.parse("2026-11-29T14:59:59Z")
             val atMidnightKst = Instant.parse("2026-11-29T15:00:00Z")
-            assertEquals("2026-11-29 23:59:59 KST", formatLearningDeadlineKst(beforeMidnightKst))
-            assertEquals("2026-11-30 00:00:00 KST", formatLearningDeadlineKst(atMidnightKst))
+            assertEquals("2026-11-29 23:59:59", formatLearningDeadlineKst(beforeMidnightKst))
+            assertEquals("2026-11-30 00:00:00", formatLearningDeadlineKst(atMidnightKst))
         } finally {
             TimeZone.setDefault(originalTz)
         }
