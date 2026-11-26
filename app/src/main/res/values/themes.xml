@@ -3,7 +3,7 @@
     <style name="Theme.SsuLearningSchedule" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">#F6FAFB</item>
+        <item name="android:windowBackground">@drawable/startup_window_background</item>
         <item name="android:colorAccent">#006874</item>
     </style>
 </resources>
