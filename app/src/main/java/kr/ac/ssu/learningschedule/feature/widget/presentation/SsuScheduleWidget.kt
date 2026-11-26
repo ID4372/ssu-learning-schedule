@@ -374,132 +374,132 @@ private fun SmallSummaryWidgetContent(
     widgetInstanceKey: String,
     actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(palette.surface)
-            .cornerRadius(16.dp)
-            .padding(10.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalAlignment = Alignment.Start
-    ) {
-        Text(
-            text = WIDGET_SMALL_HEADER_TITLE,
-            style = TextStyle(
-                color = palette.primary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            maxLines = 1
-        )
-        Spacer(modifier = GlanceModifier.height(5.dp))
+    WidgetFrame(palette, 16.dp) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(start = 8.dp, top = 8.dp, end = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = WIDGET_SMALL_HEADER_TITLE,
+                style = TextStyle(
+                    color = palette.primary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1
+            )
+            Spacer(modifier = GlanceModifier.height(6.dp))
 
-        val classSection = state.classSection
-        val learningSection = state.learningSection
-        val primaryClass = classSection?.currentClasses?.firstOrNull()
-            ?: classSection?.nextClasses?.firstOrNull()
-        val isCurrentClass = classSection?.currentClasses?.isNotEmpty() == true
+            val classSection = state.classSection
+            val learningSection = state.learningSection
+            val primaryClass = classSection?.currentClasses?.firstOrNull()
+                ?: classSection?.nextClasses?.firstOrNull()
+            val isCurrentClass = classSection?.currentClasses?.isNotEmpty() == true
 
-        if (classSection != null && (primaryClass != null || learningSection == null || learningSection.items.isEmpty())) {
-            val unavailable = classSection.unavailableMessage
-            if (classSection.availability != WidgetSectionAvailability.AVAILABLE && unavailable != null) {
-                Text(
-                    text = unavailable,
-                    style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
-                    maxLines = 3
-                )
-            } else if (primaryClass != null) {
-                val conflictText = if (isCurrentClass) classSection.currentConflictText else classSection.nextConflictText
-                val classAction = WidgetActionFactory.buildClassDetailRequest(
-                    scope = state.deepLinkScope,
-                    item = primaryClass,
-                    widgetInstanceKey = "${widgetInstanceKey}_sm_cls"
-                )?.let(actionBuilder)
-                val classModifier = GlanceModifier
-                    .fillMaxWidth()
-                    .let { if (classAction != null) it.clickable(classAction) else it }
+            if (classSection != null && (primaryClass != null || learningSection == null || learningSection.items.isEmpty())) {
+                val unavailable = classSection.unavailableMessage
+                if (classSection.availability != WidgetSectionAvailability.AVAILABLE && unavailable != null) {
+                    Text(
+                        text = unavailable,
+                        style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+                        maxLines = 3
+                    )
+                } else if (primaryClass != null) {
+                    val conflictText = if (isCurrentClass) classSection.currentConflictText else classSection.nextConflictText
+                    val classAction = WidgetActionFactory.buildClassDetailRequest(
+                        scope = state.deepLinkScope,
+                        item = primaryClass,
+                        widgetInstanceKey = "${widgetInstanceKey}_sm_cls"
+                    )?.let(actionBuilder)
+                    val classModifier = GlanceModifier
+                        .fillMaxWidth()
+                        .let { if (classAction != null) it.clickable(classAction) else it }
 
-                Column(modifier = classModifier) {
-                    Text(
-                        text = if (conflictText != null) {
-                            "수업 충돌"
-                        } else if (isCurrentClass) {
-                            "지금 수업"
-                        } else {
-                            "다음 수업"
-                        },
-                        style = TextStyle(
-                            color = if (conflictText != null) palette.error else palette.textSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = if (conflictText != null) FontWeight.Bold else FontWeight.Normal
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(modifier = GlanceModifier.height(1.dp))
-                    Text(
-                        text = primaryClass.subjectName,
-                        style = TextStyle(
-                            color = palette.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = primaryClass.timeRangeText,
-                        style = TextStyle(
-                            color = palette.textPrimary,
-                            fontSize = 11.sp
-                        ),
-                        maxLines = 1
-                    )
-                    if (primaryClass.classroom.isNotBlank()) {
+                    Column(modifier = classModifier) {
                         Text(
-                            text = primaryClass.classroom,
+                            text = if (conflictText != null) {
+                                "수업 충돌"
+                            } else if (isCurrentClass) {
+                                "지금 수업"
+                            } else {
+                                "다음 수업"
+                            },
                             style = TextStyle(
-                                color = palette.textSecondary,
+                                color = if (conflictText != null) palette.error else palette.textSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = if (conflictText != null) FontWeight.Bold else FontWeight.Normal
+                            ),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = GlanceModifier.height(1.dp))
+                        Text(
+                            text = primaryClass.subjectName,
+                            style = TextStyle(
+                                color = palette.textPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = primaryClass.timeRangeText,
+                            style = TextStyle(
+                                color = palette.textPrimary,
                                 fontSize = 10.sp
                             ),
                             maxLines = 1
                         )
+                        if (primaryClass.classroom.isNotBlank()) {
+                            Text(
+                                text = primaryClass.classroom,
+                                style = TextStyle(
+                                    color = palette.textSecondary,
+                                    fontSize = 9.sp
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
+                } else {
+                    Text(
+                        text = "오늘 수업 없음",
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 2
+                    )
                 }
-            } else {
-                Text(
-                    text = "오늘 수업 없음",
-                    style = TextStyle(
-                        color = palette.textSecondary,
-                        fontSize = 11.sp
-                    ),
-                    maxLines = 2
+            } else if (learningSection != null) {
+                SmallLearningFallback(
+                    section = learningSection,
+                    palette = palette,
+                    deepLinkScope = state.deepLinkScope,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
                 )
             }
-        } else if (learningSection != null) {
-            SmallLearningFallback(
-                section = learningSection,
-                palette = palette,
-                deepLinkScope = state.deepLinkScope,
-                widgetInstanceKey = widgetInstanceKey,
-                actionBuilder = actionBuilder
-            )
-        }
 
-        Spacer(modifier = GlanceModifier.defaultWeight())
+            Spacer(modifier = GlanceModifier.defaultWeight())
 
-        val bottomCaption = when {
-            state.hasSyncWarning -> "일부 갱신 실패"
-            state.lastSyncedText != null -> "갱신 ${formatShortTime(state.lastSyncedText)}"
-            else -> null
-        }
-        if (bottomCaption != null) {
-            Text(
-                text = bottomCaption,
-                style = TextStyle(
-                    color = if (state.hasSyncWarning) palette.error else palette.textMuted,
-                    fontSize = 9.sp
-                ),
-                maxLines = 1
-            )
+            val bottomCaption = when {
+                state.hasSyncWarning -> "일부 갱신 실패"
+                state.lastSyncedText != null -> "갱신 ${formatShortTime(state.lastSyncedText)}"
+                else -> null
+            }
+            if (bottomCaption != null) {
+                Text(
+                    text = bottomCaption,
+                    style = TextStyle(
+                        color = if (state.hasSyncWarning) palette.error else palette.textMuted,
+                        fontSize = 8.sp
+                    ),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -577,122 +577,106 @@ private fun MediumSummaryWidgetContent(
     widgetInstanceKey: String,
     actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(palette.surface)
-            .cornerRadius(16.dp)
-            .padding(12.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalAlignment = Alignment.Start
-    ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    WidgetFrame(palette, 16.dp) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = WIDGET_HEADER_TITLE,
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = palette.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            if (state.hasSyncWarning) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "갱신 실패",
-                    style = TextStyle(
-                        color = palette.error,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-            } else if (state.shortDateHeaderText != null) {
-                Text(
-                    text = state.shortDateHeaderText,
-                    style = TextStyle(
-                        color = palette.textSecondary,
-                        fontSize = 11.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-        }
-
-        val staleNotice = state.staleCacheNoticeText
-        if (staleNotice != null) {
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Text(
-                text = staleNotice,
-                style = TextStyle(color = palette.error, fontSize = 9.sp),
-                maxLines = 1
-            )
-        }
-
-        val classSection = state.classSection
-        if (classSection != null) {
-            Spacer(modifier = GlanceModifier.height(6.dp))
-            V3ClassSummaryCard(
-                section = classSection,
-                sizeTier = WidgetSizeTier.MEDIUM,
-                palette = palette,
-                deepLinkScope = state.deepLinkScope,
-                widgetInstanceKey = widgetInstanceKey,
-                actionBuilder = actionBuilder
-            )
-        }
-
-        val learningSection = state.learningSection
-        if (learningSection != null) {
-            Spacer(modifier = GlanceModifier.height(6.dp))
-            V3LearningSummarySection(
-                section = learningSection,
-                sizeTier = WidgetSizeTier.MEDIUM,
-                palette = palette,
-                deepLinkScope = state.deepLinkScope,
-                widgetInstanceKey = widgetInstanceKey,
-                actionBuilder = actionBuilder
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.defaultWeight())
-
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val hiddenText = state.learningSection?.hiddenCountText
-            if (hiddenText != null) {
-                val listAction = WidgetActionFactory.buildLearningListRequest(
-                    scope = state.deepLinkScope,
-                    widgetInstanceKey = "${widgetInstanceKey}_md_more"
-                )?.let(actionBuilder)
-                val moreMod = GlanceModifier
-                    .defaultWeight()
-                    .let { if (listAction != null) it.clickable(listAction) else it }
-                Text(
-                    text = "$hiddenText ›",
-                    modifier = moreMod,
+                    text = WIDGET_HEADER_TITLE,
+                    modifier = GlanceModifier.defaultWeight().let { modifier ->
+                        val openList = WidgetActionFactory.buildLearningListRequest(state.deepLinkScope,
+                            "${widgetInstanceKey}_md_list")?.let(actionBuilder)
+                        if (openList != null) modifier.clickable(openList) else modifier
+                    },
                     style = TextStyle(
                         color = palette.primary,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
                 )
+                if (state.hasSyncWarning) {
+                    Text(
+                        text = "갱신 실패",
+                        style = TextStyle(
+                            color = palette.error,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                } else if (state.shortDateHeaderText != null) {
+                    Text(
+                        text = state.shortDateHeaderText,
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 9.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
-            if (state.lastSyncedText != null) {
+
+            val staleNotice = state.staleCacheNoticeText
+            if (staleNotice != null) {
+                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
-                    text = "원본 갱신 ${formatShortTime(state.lastSyncedText)}",
-                    style = TextStyle(
-                        color = palette.textMuted,
-                        fontSize = 10.sp
-                    ),
+                    text = staleNotice,
+                    style = TextStyle(color = palette.error, fontSize = 9.sp),
                     maxLines = 1
                 )
+            }
+
+            val classSection = state.classSection
+            if (classSection != null) {
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                V3ClassSummaryCard(
+                    section = classSection,
+                    sizeTier = WidgetSizeTier.MEDIUM,
+                    palette = palette,
+                    deepLinkScope = state.deepLinkScope,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
+                )
+            }
+
+            val learningSection = state.learningSection?.limitVisibleItems(if (classSection != null) 1 else 2)
+            if (learningSection != null) {
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                V3LearningSummarySection(
+                    section = learningSection,
+                    sizeTier = WidgetSizeTier.MEDIUM,
+                    palette = palette,
+                    deepLinkScope = state.deepLinkScope,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.height(6.dp))
+
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (state.lastSyncedText != null) {
+                    Text(
+                        text = "원본 갱신 ${formatShortTime(state.lastSyncedText)}",
+                        style = TextStyle(
+                            color = palette.textMuted,
+                            fontSize = 9.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -709,129 +693,135 @@ private fun LargeSummaryWidgetContent(
     widgetInstanceKey: String,
     actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .background(palette.surface)
-            .cornerRadius(16.dp)
-            .padding(14.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalAlignment = Alignment.Start
-    ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    WidgetFrame(palette, 17.dp) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .padding(start = 12.dp, top = 11.dp, end = 12.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = WIDGET_HEADER_TITLE,
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = palette.primary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            if (state.hasSyncWarning) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "일부 갱신 실패",
-                    style = TextStyle(
-                        color = palette.error,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-            } else if (state.longDateHeaderText != null) {
-                Text(
-                    text = state.longDateHeaderText,
-                    style = TextStyle(
-                        color = palette.textSecondary,
-                        fontSize = 11.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-        }
-
-        val staleNotice = state.staleCacheNoticeText
-        if (staleNotice != null) {
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Text(
-                text = staleNotice,
-                style = TextStyle(color = palette.error, fontSize = 10.sp),
-                maxLines = 1
-            )
-        }
-
-        val classSection = state.classSection
-        if (classSection != null) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
-            V3ClassSummaryCard(
-                section = classSection,
-                sizeTier = WidgetSizeTier.LARGE,
-                palette = palette,
-                deepLinkScope = state.deepLinkScope,
-                widgetInstanceKey = widgetInstanceKey,
-                actionBuilder = actionBuilder
-            )
-        }
-
-        val learningSection = state.learningSection
-        if (learningSection != null) {
-            Spacer(modifier = GlanceModifier.height(8.dp))
-            V3LearningSummarySection(
-                section = learningSection,
-                sizeTier = WidgetSizeTier.LARGE,
-                palette = palette,
-                deepLinkScope = state.deepLinkScope,
-                widgetInstanceKey = widgetInstanceKey,
-                actionBuilder = actionBuilder
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.defaultWeight())
-
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val hiddenText = state.learningSection?.hiddenCountText
-            val leftActionLabel = when {
-                hiddenText != null -> "$hiddenText ›"
-                state.learningSection != null -> "전체 학습 일정 ›"
-                else -> null
-            }
-            if (leftActionLabel != null) {
-                val listAction = WidgetActionFactory.buildLearningListRequest(
-                    scope = state.deepLinkScope,
-                    widgetInstanceKey = "${widgetInstanceKey}_lg_more"
-                )?.let(actionBuilder)
-                val leftMod = GlanceModifier
-                    .defaultWeight()
-                    .let { if (listAction != null) it.clickable(listAction) else it }
-                Text(
-                    text = leftActionLabel,
-                    modifier = leftMod,
+                    text = WIDGET_HEADER_TITLE,
+                    modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
                         color = palette.primary,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
                 )
-            } else {
-                Spacer(modifier = GlanceModifier.defaultWeight())
+                if (state.hasSyncWarning) {
+                    Text(
+                        text = "일부 갱신 실패",
+                        style = TextStyle(
+                            color = palette.error,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                } else if (state.longDateHeaderText != null) {
+                    Text(
+                        text = state.longDateHeaderText,
+                        style = TextStyle(
+                            color = palette.textSecondary,
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
-            if (state.lastSyncedText != null) {
+
+            val staleNotice = state.staleCacheNoticeText
+            if (staleNotice != null) {
+                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
-                    text = "갱신 ${formatShortTime(state.lastSyncedText)} KST",
-                    style = TextStyle(
-                        color = palette.textMuted,
-                        fontSize = 10.sp
-                    ),
+                    text = staleNotice,
+                    style = TextStyle(color = palette.error, fontSize = 10.sp),
                     maxLines = 1
                 )
+            }
+
+            val classSection = state.classSection
+            if (classSection != null) {
+                Spacer(modifier = GlanceModifier.height(5.dp))
+                V3ClassSummaryCard(
+                    section = classSection,
+                    sizeTier = WidgetSizeTier.LARGE,
+                    palette = palette,
+                    deepLinkScope = state.deepLinkScope,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
+                )
+            }
+
+            val learningLimit = when {
+                classSection == null -> 4
+                state.staleCacheNoticeText != null || classSection.currentConflictText != null ||
+                    classSection.nextConflictText != null -> 1
+                else -> 2
+            }
+            val learningSection = state.learningSection?.limitVisibleItems(learningLimit)
+            if (learningSection != null) {
+                Spacer(modifier = GlanceModifier.height(5.dp))
+                V3LearningSummarySection(
+                    section = learningSection,
+                    sizeTier = WidgetSizeTier.LARGE,
+                    palette = palette,
+                    deepLinkScope = state.deepLinkScope,
+                    widgetInstanceKey = widgetInstanceKey,
+                    actionBuilder = actionBuilder
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.height(5.dp))
+
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val hiddenText = learningSection?.hiddenCountText
+                val leftActionLabel = when {
+                    hiddenText != null -> "$hiddenText ›"
+                    learningSection != null -> "전체 학습 일정 ›"
+                    else -> null
+                }
+                if (leftActionLabel != null) {
+                    val listAction = WidgetActionFactory.buildLearningListRequest(
+                        scope = state.deepLinkScope,
+                        widgetInstanceKey = "${widgetInstanceKey}_lg_more"
+                    )?.let(actionBuilder)
+                    val leftMod = GlanceModifier
+                        .defaultWeight()
+                        .let { if (listAction != null) it.clickable(listAction) else it }
+                    Text(
+                        text = leftActionLabel,
+                        modifier = leftMod,
+                        style = TextStyle(
+                            color = palette.primary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                } else {
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                }
+                if (state.lastSyncedText != null) {
+                    Text(
+                        text = "갱신 ${formatShortTime(state.lastSyncedText)}",
+                        style = TextStyle(
+                            color = palette.textMuted,
+                            fontSize = 9.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -851,20 +841,20 @@ private fun V3ClassSummaryCard(
         modifier = GlanceModifier
             .fillMaxWidth()
             .background(palette.classCardSurface)
-            .cornerRadius(if (isLarge) 12.dp else 10.dp)
-            .padding(horizontal = if (isLarge) 10.dp else 8.dp, vertical = if (isLarge) 8.dp else 6.dp)
+            .cornerRadius(if (isLarge) 12.dp else 9.dp)
+            .padding(horizontal = if (isLarge) 12.dp else 5.dp, vertical = if (isLarge) 7.dp else 6.dp)
     ) {
         if (isLarge) {
             Text(
                 text = "오늘의 수업",
                 style = TextStyle(
-                    color = palette.primary,
-                    fontSize = 11.sp,
+                    color = palette.classCardTitle,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
             )
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
         }
 
         val unavailable = section.unavailableMessage
@@ -908,7 +898,7 @@ private fun V3ClassSummaryCard(
             ) {}
             Spacer(modifier = GlanceModifier.height(5.dp))
         } else {
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
         }
         V3ClassSlotBlock(
             label = "다음",
@@ -997,7 +987,7 @@ private fun V3ClassSlotBlock(
         .let { if (slotAction != null) it.clickable(slotAction) else it }
 
     if (sizeTier == WidgetSizeTier.MEDIUM) {
-        Column(modifier = slotModifier) {
+        Column(modifier = slotModifier.padding(vertical = 1.dp)) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1007,7 +997,7 @@ private fun V3ClassSlotBlock(
                     modifier = GlanceModifier.defaultWeight(),
                     style = TextStyle(
                         color = palette.textPrimary,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
@@ -1016,14 +1006,15 @@ private fun V3ClassSlotBlock(
                     Spacer(modifier = GlanceModifier.width(4.dp))
                     Text(
                         text = item.classroom,
-                        style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+                        style = TextStyle(color = palette.textSecondary, fontSize = 9.sp),
                         maxLines = 1
                     )
                 }
             }
+            Spacer(modifier = GlanceModifier.height(3.dp))
             Text(
                 text = item.timeRangeText,
-                style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 9.sp),
                 maxLines = 1
             )
         }
@@ -1033,18 +1024,19 @@ private fun V3ClassSlotBlock(
                 text = "$label · ${item.subjectName}",
                 style = TextStyle(
                     color = palette.textPrimary,
-                    fontSize = if (emphasize) 13.sp else 12.sp,
+                    fontSize = if (emphasize) 13.sp else 11.sp,
                     fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium
                 ),
                 maxLines = 1
             )
+            Spacer(modifier = GlanceModifier.height(if (emphasize) 5.dp else 4.dp))
             Text(
                 text = if (item.classroom.isNotBlank()) {
                     "${item.timeRangeText} · ${item.classroom}"
                 } else {
                     item.timeRangeText
                 },
-                style = TextStyle(color = palette.textSecondary, fontSize = 11.sp),
+                style = TextStyle(color = palette.textSecondary, fontSize = 10.sp),
                 maxLines = 1
             )
         }
@@ -1079,11 +1071,11 @@ private fun V3LearningSummarySection(
                 )
                 Text(
                     text = "7일 이내",
-                    style = TextStyle(color = palette.textMuted, fontSize = 10.sp),
+                    style = TextStyle(color = palette.textMuted, fontSize = 9.sp),
                     maxLines = 1
                 )
             }
-            Spacer(modifier = GlanceModifier.height(4.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
         }
 
         val unavailable = section.unavailableMessage
@@ -1105,7 +1097,8 @@ private fun V3LearningSummarySection(
             return@Column
         }
 
-        for (item in section.items) {
+        for ((index, item) in section.items.withIndex()) {
+            if (isLarge && index > 0) Spacer(modifier = GlanceModifier.height(5.dp))
             val itemAction = WidgetActionFactory.buildLearningDetailRequest(
                 scope = deepLinkScope,
                 item = item,
@@ -1113,7 +1106,6 @@ private fun V3LearningSummarySection(
             )?.let(actionBuilder)
             val rowModifier = GlanceModifier
                 .fillMaxWidth()
-                .padding(vertical = 2.dp)
                 .let { if (itemAction != null) it.clickable(itemAction) else it }
 
             val status = item.deadlineHealth?.status ?: DeadlineHealthStatus.SAFE
@@ -1134,8 +1126,8 @@ private fun V3LearningSummarySection(
                         modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(
                             color = palette.textPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            fontSize = if (isLarge) 11.sp else 10.sp,
+                            fontWeight = if (isLarge) FontWeight.Medium else FontWeight.Bold
                         ),
                         maxLines = 1
                     )
@@ -1143,18 +1135,18 @@ private fun V3LearningSummarySection(
                     Text(
                         text = remainingText,
                         style = TextStyle(
-                            color = palette.deadlineColor(status),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                            color = palette.deadlineTextColor(status),
+                            fontSize = if (isLarge) 10.sp else 9.sp,
+                            fontWeight = FontWeight.Medium
                         ),
                         maxLines = 1
                     )
                 }
-                Spacer(modifier = GlanceModifier.height(3.dp))
+                Spacer(modifier = GlanceModifier.height(if (isLarge) 5.dp else 4.dp))
                 WidgetDeadlineHealthBar(
                     evaluation = item.deadlineHealth,
                     palette = palette,
-                    height = 6.dp
+                    height = 7.dp
                 )
             }
         }

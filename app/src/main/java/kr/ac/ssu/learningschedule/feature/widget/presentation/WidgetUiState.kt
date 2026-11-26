@@ -211,3 +211,10 @@ private fun buildDisplaySettingsSummary(
         null -> base
     }
 }
+
+/** Clip only the widget preview; every omitted item remains represented in the more count. */
+internal fun WidgetLearningSectionUi.limitVisibleItems(limit: Int): WidgetLearningSectionUi {
+    require(limit >= 0)
+    val visibleItems = items.take(limit)
+    return copy(items = visibleItems, hiddenCount = hiddenCount + items.size - visibleItems.size)
+}
