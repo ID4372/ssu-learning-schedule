@@ -270,10 +270,10 @@ index 0000000..c8fa402
 +        }
 diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableHtml.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableHtml.kt
 new file mode 100644
-index 0000000..967d005
+index 0000000..f03c9c8
 --- /dev/null
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableHtml.kt
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,106 @@
 +package io.github.chlwhdtn03.internal
 +
 +/** Structural ownership only. Nested layout tables must not supply a parent's rows/cells. */
@@ -307,7 +307,7 @@ index 0000000..967d005
 +    fun section(): TimetableHtmlNode? {
 +        var node = parent
 +        while (node != null && node.name != "table") {
-+            if (node.name == "thead" || node.name == "tbody") return node
++            if (node.name in setOf("thead", "tbody", "tfoot")) return node
 +            node = node.parent
 +        }
 +        return null
@@ -318,23 +318,56 @@ index 0000000..967d005
 +    val root = TimetableHtmlNode("root", "", 0, 0, null)
 +    val stack = mutableListOf(root)
 +    val tables = mutableListOf<TimetableHtmlNode>()
++    fun finishOptional(at: Int) {
++        val node = stack.removeAt(stack.lastIndex)
++        node.contentEnd = at
++        node.end = at
++        node.closed = true
++    }
++    fun finishCell(at: Int) {
++        if (stack.last().name in setOf("td", "th")) finishOptional(at)
++    }
++    fun finishRow(at: Int) {
++        finishCell(at)
++        if (stack.last().name == "tr") finishOptional(at)
++    }
 +    val tokens = Regex(
-+        """<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?</(?:script|style)\s*>|</?(table|thead|tbody|tr|th|td)\b(?:"[^"]*"|'[^']*'|[^'">])*>""",
++        """<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?</(?:script|style)\s*>|</?(table|thead|tbody|tfoot|tr|th|td)\b(?:"[^"]*"|'[^']*'|[^'">])*>""",
 +        RegexOption.IGNORE_CASE,
 +    )
 +    for (match in tokens.findAll(html)) {
 +        val name = match.groupValues[1].lowercase()
 +        if (name.isEmpty()) continue
 +        if (match.value.startsWith("</")) {
++            // HTML permits cells/rows to end with their parent, and tbody/tfoot with table.
++            when (name) {
++                "tr" -> finishCell(match.range.first)
++                "thead", "tbody", "tfoot" -> finishRow(match.range.first)
++                "table" -> {
++                    finishRow(match.range.first)
++                    if (stack.last().name in setOf("tbody", "tfoot")) finishOptional(match.range.first)
++                }
++            }
 +            val index = stack.indexOfLast { it.name == name }
 +            if (index <= 0) continue
++            // A stray end tag inside a nested table cannot close an ancestor's row/cell.
++            if (name != "table" && index < stack.indexOfLast { it.name == "table" }) continue
 +            val node = stack[index]
 +            node.contentEnd = match.range.first
 +            node.end = match.range.last + 1
-+            // Unexpected unclosed descendants make this structure unusable.
++            // Only the permitted optional endings above are repaired; other breaks stay invalid.
 +            node.closed = index == stack.lastIndex
 +            while (stack.size > index) stack.removeAt(stack.lastIndex)
 +        } else {
++            // Adjacent cells/rows/sections are the other legal omitted-end-tag boundaries.
++            when (name) {
++                "td", "th" -> finishCell(match.range.first)
++                "tr" -> finishRow(match.range.first)
++                "tbody", "tfoot" -> {
++                    finishRow(match.range.first)
++                    if (stack.last().name in setOf("thead", "tbody")) finishOptional(match.range.first)
++                }
++            }
 +            val parent = stack.last()
 +            val node = TimetableHtmlNode(name, match.value, match.range.first, match.range.last + 1, parent)
 +            parent.children += node
@@ -348,7 +381,7 @@ index 0000000..967d005
 +    return tables.ifEmpty { listOf(root) }
 +}
 diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
-index 5354e64..33d1793 100644
+index 5354e64..c4c5e76 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
 @@ -20,6 +20,3 @@ internal class TimetableService(
@@ -523,7 +556,7 @@ index 5354e64..33d1793 100644
 -        for (rowMatch in rowRegex.findAll(body)) {
 -            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).toList()
 +        for (row in selectedRows(selected)) {
-+            if (row === header || row.section()?.name == "thead") continue
++            if (row === header || row.section()?.name in setOf("thead", "tfoot")) continue
 +            val rowCells = row.cells().filter { it.closed }.mapNotNull { cell ->
 +                cell.tag.htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.content(tableContent) }
 +            }.toList()
@@ -563,8 +596,8 @@ index 5354e64..33d1793 100644
 +    }
 +
 +    private fun headerRows(table: TimetableHtmlNode): List<TimetableHtmlNode> = selectedRows(table).filter { row ->
-+        row.cells().any { it.name == "th" } ||
-+            (row.tag.htmlAttribute("rt") == "2" && row.cells().any { it.tag.htmlAttribute("subct") == "HC" })
++        row.section()?.name != "tfoot" && (row.cells().any { it.name == "th" } ||
++            (row.tag.htmlAttribute("rt") == "2" && row.cells().any { it.tag.htmlAttribute("subct") == "HC" }))
 +    }
 +
 +    private fun headerRow(table: TimetableHtmlNode): TimetableHtmlNode? {

@@ -66,3 +66,8 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
   responses no longer depend on selecting the initial placeholder page.
   D3 diagnostics expose only bounded numeric structural categories; no
   source text, account values, DOM IDs, HTML or response hashes are included.
+
+  Optional-end-tag follow-up (2026-11-26): internal/TimetableHtml.kt
+  recognizes permitted HTML cell/row/section endings while keeping table
+  end tags mandatory and nested-table scope boundaries intact. A source
+  body with omitted tbody ends previously marked all 20 tables invalid.

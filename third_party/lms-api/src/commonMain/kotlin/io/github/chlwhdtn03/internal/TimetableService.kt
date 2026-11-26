@@ -173,7 +173,7 @@ internal class TimetableService(
         val cells = mutableListOf<TimetableCell>()
 
         for (row in selectedRows(selected)) {
-            if (row === header || row.section()?.name == "thead") continue
+            if (row === header || row.section()?.name in setOf("thead", "tfoot")) continue
             val rowCells = row.cells().filter { it.closed }.mapNotNull { cell ->
                 cell.tag.htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.content(tableContent) }
             }.toList()
@@ -236,8 +236,8 @@ internal class TimetableService(
     }
 
     private fun headerRows(table: TimetableHtmlNode): List<TimetableHtmlNode> = selectedRows(table).filter { row ->
-        row.cells().any { it.name == "th" } ||
-            (row.tag.htmlAttribute("rt") == "2" && row.cells().any { it.tag.htmlAttribute("subct") == "HC" })
+        row.section()?.name != "tfoot" && (row.cells().any { it.name == "th" } ||
+            (row.tag.htmlAttribute("rt") == "2" && row.cells().any { it.tag.htmlAttribute("subct") == "HC" }))
     }
 
     private fun headerRow(table: TimetableHtmlNode): TimetableHtmlNode? {

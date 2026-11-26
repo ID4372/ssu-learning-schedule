@@ -91,17 +91,49 @@ class TimetableOwnershipTest {
         }
     }
 
-    @Test fun contradictoryDayTitlesAndUnclosedDataCellsFailInsteadOfLosingCourses() = withService { service ->
+    @Test fun contradictoryDayTitlesFailInsteadOfChangingWeekdays() = withService { service ->
         val original = actualTable()
         val conflict = original.replace("title=\"\" lsdata=\"{7:'Tooltip'}\"><span ct=\"CP\"><span>월",
             "title=\"화\" lsdata=\"{7:'Tooltip'}\"><span ct=\"CP\"><span>월")
-        val unclosed = original.replace("<td cc=\"0\">1 교시<br>09:00-09:50</td>",
-            "<td cc=\"0\">1 교시<br>09:00-09:50")
-        for (html in listOf(conflict, unclosed)) {
+        for (html in listOf(conflict)) {
             assertNotEquals(original, html)
             val failure = runCatching { service.parseTimetable(fullResponse(html)) }.exceptionOrNull()
             assertTrue(failure is TimetableParseException)
             assertEquals(TimetableDayParseFailureReason.HEADER_COLUMN_MISMATCH, (failure as TimetableParseException).reason)
+        }
+    }
+
+    @Test fun omittedTbodyEndTagsKeepAllTwentyTablesAndFifteenCourses() = withService { service ->
+        val html = fullResponse(actualTable("dynamic-grid")).replace("</tbody>", "")
+        assertEquals(20, htmlTags(html, "table").count())
+        assertEquals(8, htmlTags(html, "th").count())
+        assertEquals(21, htmlTags(html, "tbody").count())
+        assertEquals(20, timetableHtmlTables(html).count { it.closed })
+        assertFifteenCourses(service, html)
+    }
+
+    @Test fun optionalCellRowAndSectionEndingsPreserveNestedCourseBoundaries() = withService { service ->
+        val original = fullResponse(actualTable("dynamic-grid"))
+        for (omitted in listOf(listOf("td"), listOf("th", "td", "tr"), listOf("tbody", "thead", "th", "td", "tr"))) {
+            val html = omitted.fold(original) { value, tag -> value.replace("</$tag>", "") }
+            assertFifteenCourses(service, html)
+        }
+    }
+
+    @Test fun missingMandatoryTableEndIsStillRejected() = withService { service ->
+        val html = actualTable("dynamic-grid").removeSuffix("</table>")
+        assertTrue(runCatching { service.parseTimetable(html) }.exceptionOrNull() is TimetableParseException)
+    }
+
+    private fun assertFifteenCourses(service: TimetableService, html: String) {
+        val table = service.parseTimetable(html)
+        assertEquals(15, table.items.size)
+        assertEquals(listOf(4, 4, 4, 2, 1, 0), DayOfWeek.entries.take(6).map { day -> table.items.count { it.dayOfWeek == day } })
+        for (cell in table.items) {
+            assertEquals(DayOfWeek.entries[cell.subject.split('-')[1].toInt()], cell.dayOfWeek)
+            assertEquals("Teacher", cell.professor)
+            assertEquals("09:00-09:50", cell.time)
+            assertEquals("Room", cell.classroom)
         }
     }
 }
