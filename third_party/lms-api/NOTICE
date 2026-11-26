@@ -46,3 +46,7 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
   - New internal helpers: BoundedRequests.kt, HtmlControls.kt,
     StoredLmsSession.kt. Offline synthetic regressions added.
   - Patch: docs/verification/patches/lms-api-runtime-session-learning.patch.
+
+  Presentation-corner follow-up (2026-11-26): internal/TimetableService.kt
+  verifies complete header/body agreement before excluding an empty corner.
+  Ambiguous layouts remain failures; synthetic alignment regressions added.

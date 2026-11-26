@@ -1,66 +1,33 @@
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
+index 1f7fe8e..3a7e04e 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
-@@ -4,6 +4,7 @@
- import io.github.chlwhdtn03.internal.*
- import io.ktor.client.*
- import io.ktor.client.plugins.contentnegotiation.*
+@@ -6,0 +7 @@ import io.ktor.client.plugins.contentnegotiation.*
 +import io.ktor.client.plugins.HttpTimeout
- import io.ktor.client.plugins.cookies.*
- import io.ktor.http.*
- import io.ktor.serialization.kotlinx.json.*
-@@ -24,6 +25,7 @@
- private class ResettableCookiesStorage : CookiesStorage {
-     private val mutex = Mutex()
-     private var delegate: CookiesStorage = AcceptAllCookiesStorage()
+@@ -26,0 +28 @@ private class ResettableCookiesStorage : CookiesStorage {
 +    private val cookieLocations = linkedMapOf<String, String>()
- 
-     override suspend fun get(requestUrl: Url): List<Cookie> {
-         mutex.lock()
-@@ -38,6 +40,11 @@
-         mutex.lock()
-         try {
-             delegate.addCookie(requestUrl, cookie)
+@@ -40,0 +43,5 @@ private class ResettableCookiesStorage : CookiesStorage {
 +            val origin = SESSION_ORIGINS.firstOrNull {
 +                val allowed = Url(it)
 +                allowed.protocol == requestUrl.protocol && allowed.host == requestUrl.host && allowed.port == requestUrl.port
 +            }
 +            if (origin != null) cookieLocations[origin + requestUrl.encodedPath.removePrefix("/")] = origin
-         } finally {
-             mutex.unlock()
-         }
-@@ -48,9 +55,16 @@
-         try {
-             delegate.close()
-             delegate = AcceptAllCookiesStorage()
+@@ -50,0 +58 @@ private class ResettableCookiesStorage : CookiesStorage {
 +            cookieLocations.clear()
-         } finally {
-             mutex.unlock()
-         }
-+    }
-+
+@@ -55,0 +64,6 @@ private class ResettableCookiesStorage : CookiesStorage {
 +    suspend fun snapshot(): List<StoredLmsCookie> = mutex.withLock {
 +        cookieLocations.flatMap { (location, origin) ->
 +            delegate.get(Url(location)).map { StoredLmsCookie(origin, renderSetCookieHeader(it)) }
 +        }.distinctBy { it.origin to it.header }
-     }
- 
-     override fun close() {
-@@ -66,6 +80,11 @@
-     }
-     install(ContentNegotiation) {
-         json(lmsJson)
 +    }
++
+@@ -69,0 +84,5 @@ internal val client = HttpClient() {
 +    install(HttpTimeout) {
 +        requestTimeoutMillis = 30_000
 +        connectTimeoutMillis = 10_000
 +        socketTimeoutMillis = 20_000
-     }
-     followRedirects = true
- }
-@@ -132,7 +151,16 @@
-         todoService = todoService,
-         ensureLoggedIn = ::checkLoggedIn,
-     )
++    }
+@@ -135 +154,10 @@ object LmsApi {
 -    private val webDynproService = WebDynproService(client, ::checkLoggedIn)
 +    private val saintSessionMutex = Mutex()
 +    private var saintSessionReady = false
@@ -72,22 +39,10 @@
 +            }
 +        }
 +    }
-     private val timetableService = TimetableService(webDynproService)
-     private val graduateTableService = GraduateTableService(webDynproService)
-     private val tuitionTableService = TuitionTableService(webDynproService)
-@@ -140,7 +168,7 @@
-     private val gradeService = GradeService(webDynproService, gradeCache)
-     private val chapelService = ChapelService(webDynproService, chapelCache)
-     private val preRegistrationService = PreRegistrationService(webDynproService)
+@@ -143 +171 @@ object LmsApi {
 -    private val courseCatalogService = CourseCatalogService(WebDynproService(client) {})
 +    private val courseCatalogService = CourseCatalogService(WebDynproService(client, {}))
- 
-     internal data class UnsubmittedStats(
-         val totalCount: Int = 0,
-@@ -150,6 +178,47 @@
-             get() = if (totalCount == 0) 0.0 else unsubmittedCount.toDouble() / totalCount
-     }
- 
+@@ -152,0 +181,41 @@ object LmsApi {
 +    /** Application-only learning read: three courses at most, no unused notices/grades. */
 +    @OptIn(ExperimentalTime::class)
 +    fun getLearningTodoList(term: Term, completion: (LmsSubjectsResult) -> Unit) {
@@ -129,49 +84,19 @@
 +        }
 +    }
 +
-     private fun checkLoggedIn() {
-         if (!isLoggined || lmsId.isBlank()) {
-             throw IllegalStateException("LMS 로그인이 되어있지 않습니다.")
-@@ -163,6 +232,7 @@
- 
-     private suspend fun resetSession() {
-         isLoggined = false
+@@ -165,0 +235 @@ object LmsApi {
 +        saintSessionReady = false
-         lmsId = ""
-         apiBearerToken = ""
-         clearCachedUserData()
-@@ -170,7 +240,8 @@
-     }
- 
-     private fun Throwable.toResultMessage(): String {
+@@ -173 +243,2 @@ object LmsApi {
 -        return message ?: "알 수 없는 오류가 발생했습니다."
 +        return if (this is TimeoutCancellationException) "Request timeout has expired"
 +            else message ?: "알 수 없는 오류가 발생했습니다."
-     }
- 
-     private fun launchLoginResult(
-@@ -257,7 +328,7 @@
-         try {
-             resetSession()
-             return try {
+@@ -260 +331 @@ object LmsApi {
 -                val session = authService.login(id, password)
 +                val session = withTimeout(45_000) { authService.login(id, password) }
-                 lmsId = session.userId
-                 apiBearerToken = session.bearerToken
-                 isLoggined = true
-@@ -570,7 +641,7 @@
- 
-     @Throws(Exception::class)
-     suspend fun getTimetable(year: String?, semester: Semester?): Timetable {
+@@ -573 +644 @@ object LmsApi {
 -        return timetableService.getTimetable(year, semester)
 +        return withTimeout(45_000) { timetableService.getTimetable(year, semester) }
-     }
- 
-     fun getTimetable(year: String?, semester: Semester?, completion: (LmsTimetableResult) -> Unit) {
-@@ -578,7 +649,16 @@
-             val result = try {
-                 LmsTimetableResult(success = true, timetable = getTimetable(year, semester))
-             } catch (throwable: Throwable) {
+@@ -581 +652,10 @@ object LmsApi {
 -                LmsTimetableResult(success = false, errorMessage = throwable.toResultMessage())
 +                LmsTimetableResult(success = false, errorMessage = when (throwable) {
 +                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name
@@ -183,40 +108,30 @@
 +                        else -> "TIMETABLE_SERVICE"
 +                    }
 +                })
-             }
-             completion(result)
-         }
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/AssignmentDetail.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/AssignmentDetail.kt
+index f5fe8d9..feb2337 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/AssignmentDetail.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/AssignmentDetail.kt
-@@ -10,7 +10,7 @@
-     val unlock_at: String? = "",
-     val lock_at: String? = "",
-     val late_at: String? = "",
+@@ -13 +13 @@ data class AssignmentDetail(
 -    val points_possible: Double? = 0.0,
 +    val points_possible: Double? = null,
-     val grading_type: String? = "",
-     val assignment_group_id: Int? = 0,
-     val grading_standard_id: Int? = 0,
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt
+index c2d2fe4..cd657f2 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt
-@@ -21,5 +21,7 @@
-     val attachments: List<Attachment>? = emptyList(), // 제출한 파일 항목
-     val due_at: String? = "", // 일반 마감 (과제에서는 due_date와 동일)
-     val lock_at: String? = "", // LMS 원본 잠금 시각
+@@ -23,0 +24,2 @@ data class TodoList(
 +    val points_possible: Double? = null,
 +    val submission_types: List<String>? = null,
-     val submission_deadline: String? = "", // 실제 종료 기준; 종료값이 없으면 일반 마감
- )
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/AssignmentTodoPolicy.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/AssignmentTodoPolicy.kt
+index bdc0191..36fdffd 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/AssignmentTodoPolicy.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/AssignmentTodoPolicy.kt
-@@ -53,5 +53,7 @@
-         due_at = due?.toString().orEmpty(),
-         lock_at = detail.lock_at.orEmpty(),
-         submission_deadline = end.toString(),
+@@ -55,0 +56,2 @@ internal fun Submission.toAssignmentTodo(detail: AssignmentDetail, now: Instant)
 +        points_possible = detail.points_possible,
 +        submission_types = detail.submission_types,
-     )
- }
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/BoundedRequests.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/BoundedRequests.kt
+new file mode 100644
+index 0000000..659213d
 --- /dev/null
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/BoundedRequests.kt
 @@ -0,0 +1,16 @@
@@ -236,6 +151,9 @@
 +    val permits = Semaphore(concurrency)
 +    map { value -> async { permits.withPermit { transform(value) } } }.awaitAll()
 +}
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/HtmlControls.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/HtmlControls.kt
+new file mode 100644
+index 0000000..c767745
 --- /dev/null
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/HtmlControls.kt
 @@ -0,0 +1,23 @@
@@ -262,23 +180,16 @@
 +    return htmlTags(html, "input").firstOrNull { it.htmlAttribute("id") == id }
 +        ?.htmlAttribute("value").orEmpty()
 +}
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/LmsAuthService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/LmsAuthService.kt
+index bfae807..cfbcab5 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/LmsAuthService.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/LmsAuthService.kt
-@@ -16,7 +16,9 @@
- internal data class AuthenticatedLmsSession(
-     val userId: String,
-     val bearerToken: String,
+@@ -19 +19,3 @@ internal data class AuthenticatedLmsSession(
 -)
 +) {
 +    override fun toString() = "AuthenticatedLmsSession(redacted)"
 +}
- 
- /**
-  * LMS 로그인과 로그인 사용자·세션 조회를 담당합니다.
-@@ -104,12 +106,7 @@
-                 append(HttpHeaders.Referrer, redirectUrl)
-             }
-         }
+@@ -107,6 +109 @@ internal class LmsAuthService(
 -        client.get(saintUrl("/webSSO/sso.jsp")) {
 -            headers {
 -                append(HttpHeaders.UserAgent, USER_AGENT)
@@ -286,15 +197,7 @@
 -            }
 -        }
 +
- 
-         val loginInfo = getLoginInfo(id)
-         if (loginInfo.user_login != id) {
-@@ -117,6 +114,16 @@
-         }
- 
-         return AuthenticatedLmsSession(userId = id, bearerToken = bearerToken)
-+    }
-+
+@@ -121,0 +119,10 @@ internal class LmsAuthService(
 +    /** Private u-SAINT data is initialized only when a private portal read is requested. */
 +    suspend fun prepareSaintSession() {
 +        client.get(saintUrl("/webSSO/sso.jsp")) {
@@ -303,13 +206,9 @@
 +                append(HttpHeaders.Accept, HTML_ACCEPT)
 +            }
 +        }
-     }
- 
-     suspend fun getTerms(userId: String, bearerToken: String): List<Term> {
-@@ -146,7 +153,12 @@
-     }
- 
-     suspend fun getLoginInfo(userId: String): Info {
++    }
++
+@@ -149 +156,6 @@ internal class LmsAuthService(
 -        return client.get(lmsUrl("/api/v1/users/$userId")).body()
 +        val response = client.get(lmsUrl("/api/v1/users/$userId"))
 +        if (response.status.value == 429 || response.status.value in 500..599) {
@@ -317,9 +216,9 @@
 +        }
 +        check(response.status == HttpStatusCode.OK) { "LMS verification rejected" }
 +        return response.body()
-     }
- 
-     suspend fun getSession(): LmsSessionResponse {
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/StoredLmsSession.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/StoredLmsSession.kt
+new file mode 100644
+index 0000000..c8fa402
 --- /dev/null
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/StoredLmsSession.kt
 @@ -0,0 +1,39 @@
@@ -362,12 +261,11 @@
 +                cookie.name.isNotBlank() && (domain == origin.host || domain == "ssu.ac.kr")
 +            }.getOrDefault(false)
 +        }
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
+index 5354e64..127c8b2 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
-@@ -17,23 +17,20 @@
-         var context = webDynpro.openSession(TIMETABLE_URL, APP_NAME)
-         val currentHtml = context.html
- 
+@@ -20,6 +20,3 @@ internal class TimetableService(
 -        val yearControlId = Regex(
 -            """<label\b[^>]*\bfor="([^"]+)"[^>]*>(?:(?!</?label\b).)*?학년도""",
 -            RegexOption.IGNORE_CASE,
@@ -377,7 +275,7 @@
 +        val yearControlId = controlIdForLabel(currentHtml, "학년도")
 +            ?: htmlTags(currentHtml, "input").mapNotNull { it.htmlAttribute("id") }
 +                .firstOrNull { it.endsWith(":VIW_MAIN.PERYR") }
-             ?: DEFAULT_YEAR_CONTROL_ID
+@@ -27,6 +24,3 @@ internal class TimetableService(
 -        val semesterControlId = Regex(
 -            """<label\b[^>]*\bfor="([^"]+)"[^>]*>(?:(?!</label>).)*?학기""",
 -            RegexOption.IGNORE_CASE,
@@ -387,22 +285,16 @@
 +        val semesterControlId = controlIdForLabel(currentHtml, "학기")
 +            ?: htmlTags(currentHtml, "input").mapNotNull { it.htmlAttribute("id") }
 +                .firstOrNull { it.endsWith(":VIW_MAIN.PERID") }
-             ?: DEFAULT_SEMESTER_CONTROL_ID
+@@ -34 +28,4 @@ internal class TimetableService(
 -        val searchButtonId = Regex(
 +        val searchButtonId = htmlTags(currentHtml, "(?:div|button)")
 +            .filter { it.htmlAttribute("ct") == "B" }.mapNotNull { it.htmlAttribute("id") }
 +            .firstOrNull { it.endsWith(":VIW_MAIN.BTN_SEARCH") }
 +            ?: Regex(
-             """<(?:div|button)\b[^>]*\bid="([^"]+)"[^>]*ct="B"[^>]*>(?:(?!<(?:div|button)\b).)*?조회""",
+@@ -36 +33 @@ internal class TimetableService(
 -            RegexOption.IGNORE_CASE,
 +            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-         ).find(currentHtml)?.groupValues?.get(1)
-             ?: Regex("""id="([^"]+:VIW_MAIN\.BTN_SEARCH)"""")
-                 .find(currentHtml)?.groupValues?.get(1)
-@@ -69,35 +66,12 @@
-     }
- 
-     fun parseTimetable(html: String): Timetable {
+@@ -72,29 +69,6 @@ internal class TimetableService(
 -        val labelRegex = Regex(
 -            """<label\b[^>]*for="([^"]+)"[^>]*>(?:(?!</label>)[\s\S])*?학년도""",
 -            RegexOption.IGNORE_CASE,
@@ -438,48 +330,26 @@
 +            .firstOrNull { it.matches(Regex("[1-9][0-9]{3}학년도")) }.orEmpty()
 +        if (semester.isBlank()) semester = htmlTags(html, "input").mapNotNull { it.htmlAttribute("value") }
 +            .firstOrNull { it in listOf("1학기", "2학기", "여름학기", "겨울학기") }.orEmpty()
- 
-         val tableContent = extractTimetableHtml(html)
-         val headersByColumn = extractHeadersByColumn(tableContent)
-@@ -106,26 +80,28 @@
-         val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent
-         val rowRegex = Regex("""<tr\b[^>]*>([\s\S]*?)</tr>""", RegexOption.IGNORE_CASE)
-         val cellRegex = Regex(
+@@ -109 +83 @@ internal class TimetableService(
 -            """<td\b[^>]*cc="(\d+)"[^>]*>([\s\S]*?)</td>""",
 +            """<td\b([^>]*)>([\s\S]*?)</td>""",
-             RegexOption.IGNORE_CASE,
-         )
-         val cells = mutableListOf<TimetableCell>()
- 
-         for (rowMatch in rowRegex.findAll(body)) {
+@@ -115 +89,3 @@ internal class TimetableService(
 -            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).toList()
 +            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).mapNotNull { cell ->
 +                cell.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.groupValues[2] }
 +            }.toList()
-             if (rowCells.isEmpty()) continue
- 
+@@ -118,2 +94,2 @@ internal class TimetableService(
 -            val periodText = rowCells.firstOrNull { it.groupValues[1] == "0" }
 -                ?.groupValues?.get(2)?.stripHtmlTags().orEmpty()
 +            val periodText = rowCells.firstOrNull { it.first == 0 }
 +                ?.second?.stripHtmlTags().orEmpty()
-             val periodParts = if (periodText.isBlank()) emptyList() else periodText.split("\n")
-             val periodName = periodParts.getOrNull(0).orEmpty()
-             val periodTime = periodParts.getOrNull(1).orEmpty()
- 
-             for (cellMatch in rowCells) {
+@@ -125 +101 @@ internal class TimetableService(
 -                val columnIndex = cellMatch.groupValues[1].toIntOrNull() ?: continue
 +                val columnIndex = cellMatch.first
-                 if (columnIndex == 0) continue
- 
+@@ -128 +104 @@ internal class TimetableService(
 -                val cellHtml = cellMatch.groupValues[2]
 +                val cellHtml = cellMatch.second
-                 if (
-                     cellHtml.contains("lsSTEmptyRow") ||
-                     cellHtml.contains("비어있음") ||
-@@ -156,25 +132,14 @@
-     }
- 
-     private fun extractTimetableHtml(html: String): String {
+@@ -159,19 +135,8 @@ internal class TimetableService(
 -        val targetHeaderIndex = html.indexOf("title=\"월요일\"", ignoreCase = true).let {
 -            if (it == -1) html.indexOf("title=\"월\"", ignoreCase = true) else it
 -        }
@@ -507,39 +377,56 @@
 +                ?: tables.lastOrNull { it.range.first < monday.range.first }
 +        } else tables.firstOrNull { it.value.htmlAttribute("ct") == "ST" }
 +        if (target != null) return html.substring(target.range.first, findTableEnd(html, target.range.first))
-         return html
-     }
- 
-@@ -187,8 +152,6 @@
-             ?: return emptyMap()
- 
-         val headerPattern = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE)
+@@ -190,2 +154,0 @@ internal class TimetableService(
 -        val ccPattern = Regex("""\bcc="(\d+)"""", RegexOption.IGNORE_CASE)
 -        val titlePattern = Regex("""\btitle="([^"]+)"""", RegexOption.IGNORE_CASE)
-         val dataPattern = Regex("""7:'([^']+)'""")
-         val textPattern = Regex(
-             """<span[^>]*ct="CP"[^>]*>([^<]+)</span>""",
-@@ -198,9 +161,9 @@
-         val result = linkedMapOf<Int, String>()
-         headerPattern.findAll(headerScope).forEachIndexed { index, match ->
-             val headerTag = match.value
+@@ -198,2 +161 @@ internal class TimetableService(
+-        val result = linkedMapOf<Int, String>()
+-        headerPattern.findAll(headerScope).forEachIndexed { index, match ->
++        val headers = headerPattern.findAll(headerScope).map { match ->
+@@ -201 +162,0 @@ internal class TimetableService(
 -            val colIndex = ccPattern.find(headerTag)?.groupValues?.get(1)?.toIntOrNull() ?: index
--
+@@ -203 +164 @@ internal class TimetableService(
 -            val titleValue = titlePattern.find(headerTag)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
-+            val colIndex = headerTag.htmlAttribute("cc")?.toIntOrNull() ?: index
-+
 +            val titleValue = headerTag.htmlAttribute("title")?.trim()
-             val headerText = if (!titleValue.isNullOrEmpty()) {
-                 titleValue
-             } else {
---- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt
-+++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt
-@@ -123,6 +123,37 @@
-             postHogDistinctId = postHogDistinctId,
-         )
-         return subjects
+@@ -216,2 +177,5 @@ internal class TimetableService(
+-            result[colIndex] = headerText
+-        }
++            HeaderCell(headerTag.htmlAttribute("cc"), headerText)
++        }.toList()
++        val aligned = if (hasVerifiedCornerHeader(headers, tableContent)) headers.drop(1) else headers
++        val result = linkedMapOf<Int, String>()
++        aligned.forEachIndexed { index, header -> result[header.column?.toIntOrNull() ?: index] = header.text }
+@@ -220,0 +185,24 @@ internal class TimetableService(
++    private class HeaderCell(val column: String?, val text: String)
++
++    /** Remove a presentation corner only when the complete body proves that cc=0 is time.
++     * Never shift real selector cells, explicit columns, incomplete grids or unknown weekdays.
++     */
++    private fun hasVerifiedCornerHeader(headers: List<HeaderCell>, table: String): Boolean {
++        if (headers.size !in 3..9 || headers.any { it.column != null } ||
++            headers[0].text.isNotBlank() || headers[1].text !in TIME_HEADER_LABELS) return false
++        val days = headers.drop(2).map { DayOfWeek.fromKoreanName(it.text) }
++        if (days != DayOfWeek.entries.take(days.size)) return false
++        val bodyStart = table.indexOf("<tbody", ignoreCase = true)
++        val body = if (bodyStart >= 0) table.substring(bodyStart) else table
++        val cells = Regex("""<td\b([^>]*)>([\s\S]*?)</td>""", RegexOption.IGNORE_CASE)
++            .findAll(body).mapNotNull { match ->
++                match.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to match.groupValues[2] }
++            }.toList()
++        if (cells.map { it.first }.toSet() != (0 until headers.size - 1).toSet()) return false
++        val periods = cells.filter { it.first == 0 }.map {
++            it.second.stripHtmlTags().replace('\u00a0', ' ').trim()
++        }.filter { it.isNotEmpty() }
++        val periodFormat = Regex("""(?:\d{1,2}\s*(?:교시|[A-Za-z])?\s*)?(?:\(?\d{1,2}:\d{2}[\d\s:()~\-–—]*\)?)?""")
++        return periods.isNotEmpty() && periods.all { periodFormat.matches(it) }
 +    }
 +
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt
+index 3410399..79c1205 100644
+--- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt
++++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TodoService.kt
+@@ -127,0 +128,31 @@ internal class TodoService(
 +
 +    suspend fun getLearningTodoList(
 +        term: Term,
@@ -569,45 +456,32 @@
 +                )
 +            }
 +        }.filterNotNull().also { loadingState(1f) }
-     }
- 
-     /**
++    }
++
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/WebDynproService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/WebDynproService.kt
+index 2245ea7..1cdeea0 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/WebDynproService.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/WebDynproService.kt
-@@ -35,9 +35,11 @@
- internal class WebDynproService(
-     private val client: HttpClient,
-     private val ensureLoggedIn: () -> Unit,
+@@ -37,0 +38 @@ internal class WebDynproService(
 +    private val prepareSession: suspend () -> Unit = {},
- ) {
-     suspend fun openSession(url: String, appName: String): WebDynproContext {
-         ensureLoggedIn()
+@@ -40,0 +42 @@ internal class WebDynproService(
 +        prepareSession()
- 
-         var lastFailure: WebDynproSessionException? = null
-         repeat(SESSION_OPEN_ATTEMPTS) {
-@@ -299,6 +301,10 @@
-         } else {
-             "$ECC_BASE_URL${context.formAction}"
-         }
+@@ -301,0 +304,4 @@ internal class WebDynproService(
 +        val destination = Url(actionUrl)
 +        require(destination.protocol == URLProtocol.HTTPS && destination.host == "ecc.ssu.ac.kr" && destination.port == 8443) {
 +            "Web Dynpro 요청 주소가 올바르지 않습니다."
 +        }
-         val response = client.submitForm(
-             url = actionUrl,
-             formParameters = parameters {
-@@ -339,24 +345,13 @@
-         )
-     }
- 
+@@ -342,6 +348,3 @@ internal class WebDynproService(
 -    private fun parseSecureId(html: String): String {
 -        return Regex(
 -            """name="sap-wd-secure-id"\s+value="([^"]+)"""",
 -            RegexOption.IGNORE_CASE,
 -        ).find(html)?.groupValues?.get(1).orEmpty()
 -    }
--
++    private fun parseSecureId(html: String): String =
++        htmlTags(html, "input").firstOrNull { it.htmlAttribute("name") == "sap-wd-secure-id" }
++            ?.htmlAttribute("value").orEmpty()
+@@ -349,11 +352,3 @@ internal class WebDynproService(
 -    private fun parseFormAction(html: String): String {
 -        return Regex(
 -            """<form\s+[^>]*id="sap\.client\.SsrClient\.form"[^>]*action="([^"]+)"""",
@@ -619,19 +493,9 @@
 -            ?.decodeHtmlEntities()
 -            .orEmpty()
 -    }
-+    private fun parseSecureId(html: String): String =
-+        htmlTags(html, "input").firstOrNull { it.htmlAttribute("name") == "sap-wd-secure-id" }
-+            ?.htmlAttribute("value").orEmpty()
-+
 +    private fun parseFormAction(html: String): String =
 +        htmlTags(html, "form").firstOrNull { it.htmlAttribute("id") == "sap.client.SsrClient.form" }
 +            ?.htmlAttribute("action").orEmpty()
- 
-     private fun validateResponse(html: String, appName: String) {
-         val title = Regex(
-@@ -507,4 +502,4 @@
-     }
- }
- 
+@@ -510 +505 @@ private fun decodeEntityToken(token: String): String? {
 -private class WebDynproSessionException(message: String) : IllegalStateException(message)
 +internal class WebDynproSessionException(message: String) : IllegalStateException(message)

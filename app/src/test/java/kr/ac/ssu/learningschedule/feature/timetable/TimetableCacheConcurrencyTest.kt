@@ -177,7 +177,9 @@ class TimetableCacheConcurrencyTest {
         val success = launch { f.repository.refresh() }; runCurrent()
         f.calls.last()(result()); success.join(); runCurrent()
         val previous = f.repository.state.value
-        for (failure in listOf(TimetableFailure.PARSE, TimetableFailure.SESSION, TimetableFailure.TIMEOUT)) {
+        for (failure in TimetableFailure.entries.filter {
+            it.name.startsWith("PARSE") || it == TimetableFailure.SESSION || it == TimetableFailure.TIMEOUT
+        }) {
             val request = launch { f.repository.refresh() }; runCurrent()
             f.calls.last()(TimetableRemoteResult(failure = failure)); request.join(); runCurrent()
             assertEquals(failure, f.repository.state.value.failure)

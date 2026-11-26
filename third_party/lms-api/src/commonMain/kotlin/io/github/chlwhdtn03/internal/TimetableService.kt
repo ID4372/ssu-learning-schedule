@@ -158,10 +158,8 @@ internal class TimetableService(
             RegexOption.IGNORE_CASE,
         )
 
-        val result = linkedMapOf<Int, String>()
-        headerPattern.findAll(headerScope).forEachIndexed { index, match ->
+        val headers = headerPattern.findAll(headerScope).map { match ->
             val headerTag = match.value
-            val colIndex = headerTag.htmlAttribute("cc")?.toIntOrNull() ?: index
 
             val titleValue = headerTag.htmlAttribute("title")?.trim()
             val headerText = if (!titleValue.isNullOrEmpty()) {
@@ -176,9 +174,36 @@ internal class TimetableService(
                     ?: textPattern.find(fullContent)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
                     ?: fullContent.substringAfter(">", "").stripHtmlTags()
             }
-            result[colIndex] = headerText
-        }
+            HeaderCell(headerTag.htmlAttribute("cc"), headerText)
+        }.toList()
+        val aligned = if (hasVerifiedCornerHeader(headers, tableContent)) headers.drop(1) else headers
+        val result = linkedMapOf<Int, String>()
+        aligned.forEachIndexed { index, header -> result[header.column?.toIntOrNull() ?: index] = header.text }
         return result
+    }
+
+    private class HeaderCell(val column: String?, val text: String)
+
+    /** Remove a presentation corner only when the complete body proves that cc=0 is time.
+     * Never shift real selector cells, explicit columns, incomplete grids or unknown weekdays.
+     */
+    private fun hasVerifiedCornerHeader(headers: List<HeaderCell>, table: String): Boolean {
+        if (headers.size !in 3..9 || headers.any { it.column != null } ||
+            headers[0].text.isNotBlank() || headers[1].text !in TIME_HEADER_LABELS) return false
+        val days = headers.drop(2).map { DayOfWeek.fromKoreanName(it.text) }
+        if (days != DayOfWeek.entries.take(days.size)) return false
+        val bodyStart = table.indexOf("<tbody", ignoreCase = true)
+        val body = if (bodyStart >= 0) table.substring(bodyStart) else table
+        val cells = Regex("""<td\b([^>]*)>([\s\S]*?)</td>""", RegexOption.IGNORE_CASE)
+            .findAll(body).mapNotNull { match ->
+                match.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to match.groupValues[2] }
+            }.toList()
+        if (cells.map { it.first }.toSet() != (0 until headers.size - 1).toSet()) return false
+        val periods = cells.filter { it.first == 0 }.map {
+            it.second.stripHtmlTags().replace('\u00a0', ' ').trim()
+        }.filter { it.isNotEmpty() }
+        val periodFormat = Regex("""(?:\d{1,2}\s*(?:교시|[A-Za-z])?\s*)?(?:\(?\d{1,2}:\d{2}[\d\s:()~\-–—]*\)?)?""")
+        return periods.isNotEmpty() && periods.all { periodFormat.matches(it) }
     }
 
     private fun resolveDayOfWeek(headersByColumn: Map<Int, String>, columnIndex: Int): DayOfWeek {

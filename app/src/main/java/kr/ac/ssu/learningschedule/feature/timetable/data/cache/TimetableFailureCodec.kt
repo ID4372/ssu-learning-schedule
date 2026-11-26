@@ -14,6 +14,10 @@ internal object TimetableFailureCodec {
         TimetableFailure.PARSE -> SyncFailureCode.PARSE
         TimetableFailure.SESSION -> SyncFailureCode.SESSION
         TimetableFailure.TIMEOUT -> SyncFailureCode.TIMEOUT
+        TimetableFailure.PARSE_MISSING_HEADER -> SyncFailureCode.PARSE_MISSING_HEADER
+        TimetableFailure.PARSE_UNSUPPORTED_HEADER -> SyncFailureCode.PARSE_UNSUPPORTED_HEADER
+        TimetableFailure.PARSE_DUPLICATE_HEADER -> SyncFailureCode.PARSE_DUPLICATE_HEADER
+        TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH -> SyncFailureCode.PARSE_HEADER_COLUMN_MISMATCH
     }
 
     fun decode(code: String): TimetableFailure = when (SyncFailureCode.valueOf(code)) {
@@ -25,5 +29,9 @@ internal object TimetableFailureCodec {
         SyncFailureCode.PARSE -> TimetableFailure.PARSE
         SyncFailureCode.SESSION -> TimetableFailure.SESSION
         SyncFailureCode.TIMEOUT -> TimetableFailure.TIMEOUT
+        SyncFailureCode.PARSE_MISSING_HEADER -> TimetableFailure.PARSE_MISSING_HEADER
+        SyncFailureCode.PARSE_UNSUPPORTED_HEADER -> TimetableFailure.PARSE_UNSUPPORTED_HEADER
+        SyncFailureCode.PARSE_DUPLICATE_HEADER -> TimetableFailure.PARSE_DUPLICATE_HEADER
+        SyncFailureCode.PARSE_HEADER_COLUMN_MISMATCH -> TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH
     }
 }

@@ -32,3 +32,9 @@ When `chlwhdtn03/LMS-API` publishes an official release (`1.6.14+`) that resolve
 1. Replace `implementation(project(":lms-api"))` in `app/build.gradle.kts` with `implementation("io.github.chlwhdtn03:lms:<version>")`.
 2. Remove `include(":lms-api")` from `settings.gradle.kts` and delete `third_party/lms-api/`.
 3. Re-run `LmsTimetableParserTest`, `RuntimeRegressionTest`, `SessionRestoreTest`, `M53SourceValidationAndSecurityTest`, metadata/migration tests and the analytics-denial regression. Preserve verified session restoration, bounded reads and source metadata when replacing the local module. Do not retire the local privacy patch unless the replacement guarantees no learning analytics transmission; default-null identifiers alone do not replace this policy.
+
+## Presentation-corner parsing follow-up (2026-11-26)
+
+`TimetableService.kt` normalizes a leading empty corner only when unnumbered headers, a time column, ordered weekdays, a complete cc grid and period text all agree. It rejects real selector columns and ambiguous layouts. Synthetic 15-session coverage is not official-account acceptance. See `docs/verification/M5_시간표_빈_모서리_파서_보강_2026-11-26.md`; the cumulative runtime patch above includes this follow-up.
+
+The cumulative runtime patch is a zero-context unified diff; use `git apply --unidiff-zero --check` before applying it to the stated base.

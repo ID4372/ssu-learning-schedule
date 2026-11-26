@@ -48,6 +48,10 @@ class LmsTimetableRemoteDataSource(
     }
 
     internal fun failure(message: String?): TimetableFailure = when {
+        message == "TIMETABLE_PARSE_MISSING_HEADER" -> TimetableFailure.PARSE_MISSING_HEADER
+        message == "TIMETABLE_PARSE_UNSUPPORTED_HEADER" -> TimetableFailure.PARSE_UNSUPPORTED_HEADER
+        message == "TIMETABLE_PARSE_DUPLICATE_HEADER" -> TimetableFailure.PARSE_DUPLICATE_HEADER
+        message == "TIMETABLE_PARSE_HEADER_COLUMN_MISMATCH" -> TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH
         message?.startsWith("TIMETABLE_PARSE_") == true -> TimetableFailure.PARSE
         message == "TIMETABLE_SESSION" -> TimetableFailure.SESSION
         message == "TIMETABLE_TIMEOUT" -> TimetableFailure.TIMEOUT

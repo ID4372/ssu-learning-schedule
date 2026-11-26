@@ -46,7 +46,11 @@ class TimetableViewModel(
             val message = when {
                 selection.failure == SemesterFailure.SAVE -> "조회 학기 연결 저장에 실패했습니다. 다시 시도해 주세요."
                 current.failure == TimetableFailure.STORAGE -> "시간표 캐시를 읽거나 저장하지 못했습니다. 다시 시도해 주세요."
-                current.failure == TimetableFailure.PARSE -> "학교 시간표 형식을 해석하지 못했습니다. 기존 시간표를 유지합니다."
+                current.failure == TimetableFailure.PARSE_MISSING_HEADER -> "시간표 해석 오류: 요일 정보가 없습니다."
+                current.failure == TimetableFailure.PARSE_UNSUPPORTED_HEADER -> "시간표 해석 오류: 요일 표기를 확인할 수 없습니다."
+                current.failure == TimetableFailure.PARSE_DUPLICATE_HEADER -> "시간표 해석 오류: 요일 정보가 중복되어 있습니다."
+                current.failure == TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH -> "시간표 해석 오류: 시간·요일 열 위치가 맞지 않습니다."
+                current.failure == TimetableFailure.PARSE -> "학교 시간표 형식을 해석하지 못했습니다. 다시 시도해 주세요."
                 current.failure == TimetableFailure.SESSION -> "학교 시간표 조회 화면을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요."
                 current.failure == TimetableFailure.TIMEOUT -> "학교 시간표 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
                 current.failure == TimetableFailure.NETWORK -> "네트워크 연결을 확인한 뒤 다시 시도해 주세요."

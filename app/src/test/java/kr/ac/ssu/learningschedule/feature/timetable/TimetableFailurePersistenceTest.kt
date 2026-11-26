@@ -16,4 +16,7 @@ class TimetableFailurePersistenceTest {
         for (failure in listOf(TimetableFailure.NETWORK, TimetableFailure.EXPIRED,
             TimetableFailure.SERVICE, TimetableFailure.SCOPE_MISMATCH, TimetableFailure.STORAGE)) roundTrip(failure)
     }
+    @Test fun everyFailureIncludingDetailedParserCodesHasACompleteStorageRoundTrip() {
+        TimetableFailure.entries.forEach(::roundTrip)
+    }
 }

@@ -11,12 +11,29 @@ import kr.ac.ssu.learningschedule.core.domain.model.Semester
 import kr.ac.ssu.learningschedule.core.integration.lms.LmsGateway
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.*
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure
+import kr.ac.ssu.learningschedule.feature.timetable.data.cache.TimetableFailureCodec
 import org.junit.Assert.*
 import org.junit.Test
 
 class TimetableRemoteDataSourceTest {
     private val gateway = RecordingGateway()
     private val source = LmsTimetableRemoteDataSource(gateway) { true }
+    @Test fun fixedParserReasonsReachPersistenceWithoutResponseTextOrStorageErrors() {
+        val cases = mapOf(
+            "TIMETABLE_PARSE_MISSING_HEADER" to TimetableFailure.PARSE_MISSING_HEADER,
+            "TIMETABLE_PARSE_UNSUPPORTED_HEADER" to TimetableFailure.PARSE_UNSUPPORTED_HEADER,
+            "TIMETABLE_PARSE_DUPLICATE_HEADER" to TimetableFailure.PARSE_DUPLICATE_HEADER,
+            "TIMETABLE_PARSE_HEADER_COLUMN_MISMATCH" to TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH
+        )
+        for ((code, expected) in cases) {
+            val result = source.fromApi(LmsTimetableResult(success = false, errorMessage = code))
+            assertNull(result.timetable)
+            assertEquals(expected, result.failure)
+            val stored = TimetableFailureCodec.encode(requireNotNull(result.failure)).name
+            assertEquals(expected, TimetableFailureCodec.decode(stored))
+        }
+        assertEquals(TimetableFailure.PARSE, source.failure("TIMETABLE_PARSE_FUTURE_CODE"))
+    }
     @Test fun allFourSemesterCodesAndExactYearReachExplicitApiOverload() {
         for (term in ApiSemester.entries) {
             source.fetch(Semester(2024, term.nameKor), { true }) {}
