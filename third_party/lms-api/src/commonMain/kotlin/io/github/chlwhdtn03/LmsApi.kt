@@ -650,7 +650,8 @@ object LmsApi {
                 LmsTimetableResult(success = true, timetable = getTimetable(year, semester))
             } catch (throwable: Throwable) {
                 LmsTimetableResult(success = false, errorMessage = when (throwable) {
-                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name
+                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name +
+                        (throwable.diagnosticCode?.let { "|$it" } ?: "")
                     is io.ktor.client.plugins.HttpRequestTimeoutException, is TimeoutCancellationException -> "TIMETABLE_TIMEOUT"
                     is WebDynproSessionException -> "TIMETABLE_SESSION"
                     is kotlinx.io.IOException -> "TIMETABLE_NETWORK"

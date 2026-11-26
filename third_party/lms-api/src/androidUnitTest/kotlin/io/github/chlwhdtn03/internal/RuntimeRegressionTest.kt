@@ -99,8 +99,25 @@ class RuntimeRegressionTest {
         } finally { client.close() }
     }
 
+    @Test(timeout = 10_000) fun realTimetableRequestCombinesIdentifiedBodyDeltaWithInitialHeaders() = runBlocking {
+        val engine = FixtureEngine(postHtml = """<delta><![CDATA[<tbody id="grid-body"><tr>
+            <td cc="0">1교시<br>09:00-09:50</td>
+            <td cc="1">New synthetic class<br>Teacher<br>09:00-09:50<br>Room</td>
+            </tr></tbody>]]></delta>""")
+        val client = HttpClient(engine)
+        try {
+            val table = TimetableService(WebDynproService(client, {})).getTimetable("2026",
+                io.github.chlwhdtn03.data.Lms.Semester.entries.single { it.nameKor == "2학기" })
+            assertEquals(2, engine.requests)
+            assertEquals("New synthetic class", table.items.single().subject)
+            assertEquals("2026학년도", table.year)
+            assertEquals("2학기", table.semester)
+        } finally { client.close() }
+    }
+
     @OptIn(io.ktor.utils.io.InternalAPI::class)
-    private class FixtureEngine(private val action: String = "/sap/test", private val status: HttpStatusCode = HttpStatusCode.OK) : HttpClientEngineBase("synthetic-sap") {
+    private class FixtureEngine(private val action: String = "/sap/test", private val status: HttpStatusCode = HttpStatusCode.OK,
+        private val postHtml: String? = null) : HttpClientEngineBase("synthetic-sap") {
         override val config = HttpClientEngineConfig()
         var requests = 0
         var form = ""
@@ -119,14 +136,14 @@ class RuntimeRegressionTest {
                   <span>학기</span>
                 </label><input value='2학기' id='dynamic[1].term'>
                 <div id="dynamic:VIW_MAIN.BTN_SEARCH" ct="B">조회</div>
-                <table ct="ST"><thead><tr><th title="시간">시간</th><th title="월">월</th></tr></thead>
-                <tbody><tr><td cc="0">1교시<br>09:00-09:50</td>
+                <table ct="ST" id="grid"><thead><tr><th title="시간">시간</th><th title="월">월</th></tr></thead>
+                <tbody id="grid-body"><tr><td cc="0">1교시<br>09:00-09:50</td>
                 <td cc="1">Synthetic course<br>Synthetic teacher<br>09:00-09:50<br>Synthetic room</td>
                 </tr></tbody></table></form></html>
             """.trimIndent()
             return HttpResponseData(status, GMTDate(), headersOf(HttpHeaders.ContentType,
                 "text/html; charset=UTF-8"), HttpProtocolVersion.HTTP_1_1,
-                ByteReadChannel(html), coroutineContext + Job())
+                ByteReadChannel(if (data.method == HttpMethod.Post) postHtml ?: html else html), coroutineContext + Job())
         }
     }
 }

@@ -18,6 +18,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimetableCacheConcurrencyTest {
+    @Test fun structuralDiagnosticSurvivesCacheEmissionButNotRecreationOrNextSuccess() = runTest {
+        val f = Fixture(backgroundScope); f.login()
+        val code = "D1-T1-H0-E0-B1-P7-I1-J1-C99"
+        val request = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(TimetableRemoteResult(failure = TimetableFailure.PARSE_MISSING_HEADER,
+            diagnosticCode = code)); request.join(); runCurrent()
+        assertEquals(code, f.repository.state.value.diagnosticCode)
+        val second = Fixture(backgroundScope, f.cache); second.login(); runCurrent()
+        assertEquals(TimetableFailure.PARSE_MISSING_HEADER, second.repository.state.value.failure)
+        assertNull(second.repository.state.value.diagnosticCode)
+        val retry = launch { f.repository.refresh() }; runCurrent()
+        assertNull(f.repository.state.value.diagnosticCode)
+        f.calls.last()(result()); retry.join(); runCurrent()
+        assertNull(f.repository.state.value.diagnosticCode)
+    }
     private val a = SemesterOption(11, "A", semester = Semester(2026, "2\uD559\uAE30"))
     private val b = SemesterOption(22, "B", semester = Semester(2025, "1\uD559\uAE30"))
     private fun result(empty: Boolean = false) = TimetableRemoteResult(RemoteTimetable("2026", "2\uD559\uAE30",

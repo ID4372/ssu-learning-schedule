@@ -44,9 +44,15 @@ data class TimetableState(
     val failure: TimetableFailure? = null,
     val succeededAt: Instant? = null,
     val attemptedAt: Instant? = null,
-    val attemptResult: SyncAttemptResult? = null
+    val attemptResult: SyncAttemptResult? = null,
+    val diagnosticCode: String? = null
 )
 interface TimetableRepository {
     val state: StateFlow<TimetableState>
     suspend fun refresh()
+}
+
+/** Only the locally generated structural counter format may reach the QA screen. */
+internal fun safeTimetableDiagnostic(value: String?): String? = value?.takeIf {
+    Regex("""D1-T\d{1,2}-H\d{1,2}-E\d{1,2}-B\d{1,2}-P\d{1,2}-I\d{1,2}-J\d{1,2}-C\d{1,2}""").matches(it)
 }

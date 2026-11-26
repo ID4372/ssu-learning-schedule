@@ -18,6 +18,21 @@ import org.junit.Test
 class TimetableRemoteDataSourceTest {
     private val gateway = RecordingGateway()
     private val source = LmsTimetableRemoteDataSource(gateway) { true }
+    @Test fun diagnosticsAcceptOnlyBoundedStructuralCountersAndNeverResponseText() {
+        val code = "D1-T1-H0-E0-B1-P7-I1-J1-C99"
+        val result = source.fromApi(LmsTimetableResult(success = false,
+            errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$code"))
+        assertEquals(TimetableFailure.PARSE_MISSING_HEADER, result.failure)
+        assertEquals(code, result.diagnosticCode)
+        for (bad in listOf("<html>PRIVATE_COURSE</html>", "$code\nPRIVATE", "$code|PRIVATE",
+            "D1-T100-H0-E0-B1-P7-I1-J1-C99", "cookie=PRIVATE", "")) {
+            val rejected = source.fromApi(LmsTimetableResult(success = false,
+                errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$bad"))
+            assertEquals(TimetableFailure.PARSE_MISSING_HEADER, rejected.failure)
+            assertNull(rejected.diagnosticCode)
+            assertFalse(rejected.toString().contains("PRIVATE"))
+        }
+    }
     @Test fun fixedParserReasonsReachPersistenceWithoutResponseTextOrStorageErrors() {
         val cases = mapOf(
             "TIMETABLE_PARSE_MISSING_HEADER" to TimetableFailure.PARSE_MISSING_HEADER,

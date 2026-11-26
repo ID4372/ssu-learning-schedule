@@ -62,7 +62,78 @@ internal class TimetableService(
             context = context,
             eventQueue = events.joinToString("~E001"),
         )
-        return parseTimetable(context.html)
+        return parseTimetableResponse(currentHtml, context.html, year, semester)
+    }
+
+    /** A delta may replace only a table body. Reuse labels only through an exact DOM identity;
+     * never reuse old course rows or assume that column 1 means Monday.
+     */
+    internal fun parseTimetableResponse(previousHtml: String, responseHtml: String,
+        requestedYear: String? = null, requestedSemester: Semester? = null): Timetable {
+        try {
+            return parseResponse(previousHtml, responseHtml, requestedYear, requestedSemester)
+        } catch (failure: TimetableParseException) {
+            fun count(html: String, tag: String) = htmlTags(html, tag).count().coerceAtMost(99)
+            val previous = extractTimetableHtml(previousHtml)
+            val tableId = htmlTags(previous, "table").firstOrNull()?.htmlAttribute("id")
+            val bodyId = htmlTags(previous, "tbody").firstOrNull()?.htmlAttribute("id")
+            val sameTable = htmlTags(responseHtml, "table").count { !tableId.isNullOrBlank() && it.htmlAttribute("id") == tableId }.coerceAtMost(99)
+            val sameBody = htmlTags(responseHtml, "tbody").count { !bodyId.isNullOrBlank() && it.htmlAttribute("id") == bodyId }.coerceAtMost(99)
+            // Fixed labels and bounded counts only: no HTML, identities, subject text or hashes.
+            val code = "D1-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
+                "-E${count(responseHtml, "thead")}-B${count(responseHtml, "tbody")}" +
+                "-P${count(previous, "th")}-I$sameTable-J$sameBody" +
+                "-C${failure.columnIndex.takeIf { it in 0..9 } ?: 99}"
+            throw TimetableParseException(failure.reason, failure.columnIndex, null,
+                "시간표 형식을 해석하지 못했습니다.", diagnosticCode = code)
+        }
+    }
+
+    private fun parseResponse(previousHtml: String, responseHtml: String,
+        requestedYear: String?, requestedSemester: Semester?): Timetable {
+        val previous = extractTimetableHtml(previousHtml)
+        fun parseMerged(html: String): Timetable {
+            val parsed = parseTimetable(html)
+            val oldYear = selectedControlValue(previousHtml, "학년도")
+            val oldTerm = selectedControlValue(previousHtml, "학기")
+            // Retain unchanged controls only if they already match the requested scope.
+            // A request for a different year/term cannot borrow the old page's scope.
+            val scopeMatches = (requestedYear == null || oldYear in listOf(requestedYear, "${requestedYear}학년도")) &&
+                (requestedSemester == null || oldTerm == requestedSemester.nameKor)
+            return if (scopeMatches) parsed.copy(year = parsed.year.ifBlank { oldYear },
+                semester = parsed.semester.ifBlank { oldTerm }) else parsed
+        }
+        val previousHead = Regex("""<thead\b[^>]*>[\s\S]*?</thead>""", RegexOption.IGNORE_CASE)
+            .find(previous)?.value ?: return parseTimetable(responseHtml)
+        val tableId = htmlTags(previous, "table").firstOrNull()?.htmlAttribute("id")
+        val bodyId = htmlTags(previous, "tbody").firstOrNull()?.htmlAttribute("id")
+        val candidates = Regex("""<table\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(responseHtml)
+            .filter { !tableId.isNullOrBlank() && it.value.htmlAttribute("id") == tableId }.toList()
+        if (candidates.size == 1) {
+            val start = candidates.single().range.first
+            val end = findTableEnd(responseHtml, start)
+            val table = responseHtml.substring(start, end)
+            // An explicit response header, including a blank one, is authoritative.
+            if (!Regex("""<(?:thead|th)\b""", RegexOption.IGNORE_CASE).containsMatchIn(table)) {
+                val openingEnd = table.indexOf('>') + 1
+                return parseMerged(responseHtml.replaceRange(start, end,
+                    table.substring(0, openingEnd) + previousHead + table.substring(openingEnd)))
+            }
+            return parseTimetable(responseHtml)
+        }
+        // SAP can send the identified tbody without its parent table at all.
+        if (candidates.isEmpty() && !bodyId.isNullOrBlank() && !htmlTags(responseHtml, "table").any()) {
+            val bodies = Regex("""<tbody\b[^>]*>[\s\S]*?</tbody>""", RegexOption.IGNORE_CASE)
+                .findAll(responseHtml).filter {
+                    it.value.substringBefore('>').htmlAttribute("id") == bodyId
+                }.toList()
+            if (bodies.size == 1 && !Regex("""<(?:thead|th)\b""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(bodies.single().value)) {
+                // Parse only this update, so unrelated tables cannot contribute course rows.
+                return parseMerged("<table ct=\"ST\">$previousHead${bodies.single().value}</table>")
+            }
+        }
+        return parseTimetable(responseHtml)
     }
 
     fun parseTimetable(html: String): Timetable {
@@ -75,6 +146,14 @@ internal class TimetableService(
 
         val tableContent = extractTimetableHtml(html)
         val headersByColumn = extractHeadersByColumn(tableContent)
+        if (headersByColumn.isEmpty()) {
+            throw TimetableParseException(
+                reason = TimetableDayParseFailureReason.MISSING_HEADER,
+                columnIndex = -1,
+                rawHeader = null,
+                message = "시간표 요일 헤더가 누락되었습니다.",
+            )
+        }
 
         val bodyStart = tableContent.indexOf("<tbody", ignoreCase = true)
         val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent

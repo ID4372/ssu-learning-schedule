@@ -100,7 +100,9 @@ class TimetableRepositoryImpl(
                             mutableState.value = when {
                                 current.failure == TimetableFailure.STORAGE -> current
                                 current.status == TimetableStatus.LOADING -> restored.copy(status = TimetableStatus.LOADING, failure = null)
-                                else -> restored
+                                else -> restored.copy(diagnosticCode = current.diagnosticCode.takeIf {
+                                    current.attemptedAt == restored.attemptedAt && current.failure == restored.failure
+                                })
                             }
                         } catch (_: Exception) {
                             if (isSelected(context, semester)) mutableState.value = mutableState.value.copy(
@@ -131,7 +133,8 @@ class TimetableRepositoryImpl(
             }
             if (!isSelected(context, selected)) return@commitIfCurrent
             mutableState.value = previous.copy(context = context,
-                status = if (selected == null) TimetableStatus.NEEDS_SCOPE else TimetableStatus.LOADING, failure = null)
+                status = if (selected == null) TimetableStatus.NEEDS_SCOPE else TimetableStatus.LOADING, failure = null,
+                diagnosticCode = null)
         }
         if (!accepted || selected == null) return
         val attemptedAt = Instant.now()
@@ -179,7 +182,8 @@ class TimetableRepositoryImpl(
                     if (isSelected(context, selected)) {
                         mutableState.value = previous.copy(context = context,
                             status = TimetableStatus.FAILED, failure = failure, attemptedAt = attemptedAt,
-                            attemptResult = SyncAttemptResult.FAILED)
+                            attemptResult = SyncAttemptResult.FAILED,
+                            diagnosticCode = result.diagnosticCode)
                         cacheCommitted = true
                     }
                 } catch (_: Exception) {

@@ -1,5 +1,5 @@
 diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
-index 1f7fe8e..3a7e04e 100644
+index 1f7fe8e..bca7e55 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/LmsApi.kt
 @@ -6,0 +7 @@ import io.ktor.client.plugins.contentnegotiation.*
@@ -96,10 +96,11 @@ index 1f7fe8e..3a7e04e 100644
 @@ -573 +644 @@ object LmsApi {
 -        return timetableService.getTimetable(year, semester)
 +        return withTimeout(45_000) { timetableService.getTimetable(year, semester) }
-@@ -581 +652,10 @@ object LmsApi {
+@@ -581 +652,11 @@ object LmsApi {
 -                LmsTimetableResult(success = false, errorMessage = throwable.toResultMessage())
 +                LmsTimetableResult(success = false, errorMessage = when (throwable) {
-+                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name
++                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name +
++                        (throwable.diagnosticCode?.let { "|$it" } ?: "")
 +                    is io.ktor.client.plugins.HttpRequestTimeoutException, is TimeoutCancellationException -> "TIMETABLE_TIMEOUT"
 +                    is WebDynproSessionException -> "TIMETABLE_SESSION"
 +                    is kotlinx.io.IOException -> "TIMETABLE_NETWORK"
@@ -115,6 +116,12 @@ index f5fe8d9..feb2337 100644
 @@ -13 +13 @@ data class AssignmentDetail(
 -    val points_possible: Double? = 0.0,
 +    val points_possible: Double? = null,
+diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
+index 3229636..a409d28 100644
+--- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
++++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/Timetable.kt
+@@ -38,0 +39 @@ class TimetableParseException(
++    val diagnosticCode: String? = null,
 diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt
 index c2d2fe4..cd657f2 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/data/Lms/TodoList.kt
@@ -262,7 +269,7 @@ index 0000000..c8fa402
 +            }.getOrDefault(false)
 +        }
 diff --git a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
-index 5354e64..127c8b2 100644
+index 5354e64..423bb0c 100644
 --- a/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
 +++ b/third_party/lms-api/src/commonMain/kotlin/io/github/chlwhdtn03/internal/TimetableService.kt
 @@ -20,6 +20,3 @@ internal class TimetableService(
@@ -294,7 +301,11 @@ index 5354e64..127c8b2 100644
 @@ -36 +33 @@ internal class TimetableService(
 -            RegexOption.IGNORE_CASE,
 +            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-@@ -72,29 +69,6 @@ internal class TimetableService(
+@@ -68 +65 @@ internal class TimetableService(
+-        return parseTimetable(context.html)
++        return parseTimetableResponse(currentHtml, context.html, year, semester)
+@@ -71,11 +68,21 @@ internal class TimetableService(
+-    fun parseTimetable(html: String): Timetable {
 -        val labelRegex = Regex(
 -            """<label\b[^>]*for="([^"]+)"[^>]*>(?:(?!</label>)[\s\S])*?학년도""",
 -            RegexOption.IGNORE_CASE,
@@ -305,8 +316,30 @@ index 5354e64..127c8b2 100644
 -        var year = ""
 -        labelRegex.find(html)?.groupValues?.get(1)?.let { id ->
 -            year = inputValueRegex(id).find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
--        }
--
++    /** A delta may replace only a table body. Reuse labels only through an exact DOM identity;
++     * never reuse old course rows or assume that column 1 means Monday.
++     */
++    internal fun parseTimetableResponse(previousHtml: String, responseHtml: String,
++        requestedYear: String? = null, requestedSemester: Semester? = null): Timetable {
++        try {
++            return parseResponse(previousHtml, responseHtml, requestedYear, requestedSemester)
++        } catch (failure: TimetableParseException) {
++            fun count(html: String, tag: String) = htmlTags(html, tag).count().coerceAtMost(99)
++            val previous = extractTimetableHtml(previousHtml)
++            val tableId = htmlTags(previous, "table").firstOrNull()?.htmlAttribute("id")
++            val bodyId = htmlTags(previous, "tbody").firstOrNull()?.htmlAttribute("id")
++            val sameTable = htmlTags(responseHtml, "table").count { !tableId.isNullOrBlank() && it.htmlAttribute("id") == tableId }.coerceAtMost(99)
++            val sameBody = htmlTags(responseHtml, "tbody").count { !bodyId.isNullOrBlank() && it.htmlAttribute("id") == bodyId }.coerceAtMost(99)
++            // Fixed labels and bounded counts only: no HTML, identities, subject text or hashes.
++            val code = "D1-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
++                "-E${count(responseHtml, "thead")}-B${count(responseHtml, "tbody")}" +
++                "-P${count(previous, "th")}-I$sameTable-J$sameBody" +
++                "-C${failure.columnIndex.takeIf { it in 0..9 } ?: 99}"
++            throw TimetableParseException(failure.reason, failure.columnIndex, null,
++                "시간표 형식을 해석하지 못했습니다.", diagnosticCode = code)
+@@ -82,0 +90 @@ internal class TimetableService(
++    }
+@@ -84,8 +92,13 @@ internal class TimetableService(
 -        val semesterLabelRegex = Regex(
 -            """<label\b[^>]*for="([^"]+)"[^>]*>(?:(?!</label>)[\s\S])*?학기""",
 -            RegexOption.IGNORE_CASE,
@@ -315,41 +348,95 @@ index 5354e64..127c8b2 100644
 -        semesterLabelRegex.find(html)?.groupValues?.get(1)?.let { id ->
 -            semester =
 -                inputValueRegex(id).find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
--        }
++    private fun parseResponse(previousHtml: String, responseHtml: String,
++        requestedYear: String?, requestedSemester: Semester?): Timetable {
++        val previous = extractTimetableHtml(previousHtml)
++        fun parseMerged(html: String): Timetable {
++            val parsed = parseTimetable(html)
++            val oldYear = selectedControlValue(previousHtml, "학년도")
++            val oldTerm = selectedControlValue(previousHtml, "학기")
++            // Retain unchanged controls only if they already match the requested scope.
++            // A request for a different year/term cannot borrow the old page's scope.
++            val scopeMatches = (requestedYear == null || oldYear in listOf(requestedYear, "${requestedYear}학년도")) &&
++                (requestedSemester == null || oldTerm == requestedSemester.nameKor)
++            return if (scopeMatches) parsed.copy(year = parsed.year.ifBlank { oldYear },
++                semester = parsed.semester.ifBlank { oldTerm }) else parsed
+@@ -93,3 +106,17 @@ internal class TimetableService(
 -        if (year.isBlank()) {
 -            year = Regex("""value="([^"]*학년도)"""", RegexOption.IGNORE_CASE)
 -                .find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
--        }
++        val previousHead = Regex("""<thead\b[^>]*>[\s\S]*?</thead>""", RegexOption.IGNORE_CASE)
++            .find(previous)?.value ?: return parseTimetable(responseHtml)
++        val tableId = htmlTags(previous, "table").firstOrNull()?.htmlAttribute("id")
++        val bodyId = htmlTags(previous, "tbody").firstOrNull()?.htmlAttribute("id")
++        val candidates = Regex("""<table\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(responseHtml)
++            .filter { !tableId.isNullOrBlank() && it.value.htmlAttribute("id") == tableId }.toList()
++        if (candidates.size == 1) {
++            val start = candidates.single().range.first
++            val end = findTableEnd(responseHtml, start)
++            val table = responseHtml.substring(start, end)
++            // An explicit response header, including a blank one, is authoritative.
++            if (!Regex("""<(?:thead|th)\b""", RegexOption.IGNORE_CASE).containsMatchIn(table)) {
++                val openingEnd = table.indexOf('>') + 1
++                return parseMerged(responseHtml.replaceRange(start, end,
++                    table.substring(0, openingEnd) + previousHead + table.substring(openingEnd)))
++            }
++            return parseTimetable(responseHtml)
+@@ -97,3 +124,11 @@ internal class TimetableService(
 -        if (semester.isBlank()) {
 -            semester = Regex("""value="([^"]*학기)"""", RegexOption.IGNORE_CASE)
 -                .find(html)?.groupValues?.get(1)?.decodeHtmlEntities().orEmpty()
--        }
++        // SAP can send the identified tbody without its parent table at all.
++        if (candidates.isEmpty() && !bodyId.isNullOrBlank() && !htmlTags(responseHtml, "table").any()) {
++            val bodies = Regex("""<tbody\b[^>]*>[\s\S]*?</tbody>""", RegexOption.IGNORE_CASE)
++                .findAll(responseHtml).filter {
++                    it.value.substringBefore('>').htmlAttribute("id") == bodyId
++                }.toList()
++            if (bodies.size == 1 && !Regex("""<(?:thead|th)\b""", RegexOption.IGNORE_CASE)
++                    .containsMatchIn(bodies.single().value)) {
++                // Parse only this update, so unrelated tables cannot contribute course rows.
++                return parseMerged("<table ct=\"ST\">$previousHead${bodies.single().value}</table>")
++            }
+@@ -100,0 +136,10 @@ internal class TimetableService(
++        return parseTimetable(responseHtml)
++    }
++
++    fun parseTimetable(html: String): Timetable {
 +        var year = selectedControlValue(html, "학년도")
 +        var semester = selectedControlValue(html, "학기")
 +        if (year.isBlank()) year = htmlTags(html, "input").mapNotNull { it.htmlAttribute("value") }
 +            .firstOrNull { it.matches(Regex("[1-9][0-9]{3}학년도")) }.orEmpty()
 +        if (semester.isBlank()) semester = htmlTags(html, "input").mapNotNull { it.htmlAttribute("value") }
 +            .firstOrNull { it in listOf("1학기", "2학기", "여름학기", "겨울학기") }.orEmpty()
-@@ -109 +83 @@ internal class TimetableService(
+@@ -103,0 +149,8 @@ internal class TimetableService(
++        if (headersByColumn.isEmpty()) {
++            throw TimetableParseException(
++                reason = TimetableDayParseFailureReason.MISSING_HEADER,
++                columnIndex = -1,
++                rawHeader = null,
++                message = "시간표 요일 헤더가 누락되었습니다.",
++            )
++        }
+@@ -109 +162 @@ internal class TimetableService(
 -            """<td\b[^>]*cc="(\d+)"[^>]*>([\s\S]*?)</td>""",
 +            """<td\b([^>]*)>([\s\S]*?)</td>""",
-@@ -115 +89,3 @@ internal class TimetableService(
+@@ -115 +168,3 @@ internal class TimetableService(
 -            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).toList()
 +            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).mapNotNull { cell ->
 +                cell.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.groupValues[2] }
 +            }.toList()
-@@ -118,2 +94,2 @@ internal class TimetableService(
+@@ -118,2 +173,2 @@ internal class TimetableService(
 -            val periodText = rowCells.firstOrNull { it.groupValues[1] == "0" }
 -                ?.groupValues?.get(2)?.stripHtmlTags().orEmpty()
 +            val periodText = rowCells.firstOrNull { it.first == 0 }
 +                ?.second?.stripHtmlTags().orEmpty()
-@@ -125 +101 @@ internal class TimetableService(
+@@ -125 +180 @@ internal class TimetableService(
 -                val columnIndex = cellMatch.groupValues[1].toIntOrNull() ?: continue
 +                val columnIndex = cellMatch.first
-@@ -128 +104 @@ internal class TimetableService(
+@@ -128 +183 @@ internal class TimetableService(
 -                val cellHtml = cellMatch.groupValues[2]
 +                val cellHtml = cellMatch.second
-@@ -159,19 +135,8 @@ internal class TimetableService(
+@@ -159,19 +214,8 @@ internal class TimetableService(
 -        val targetHeaderIndex = html.indexOf("title=\"월요일\"", ignoreCase = true).let {
 -            if (it == -1) html.indexOf("title=\"월\"", ignoreCase = true) else it
 -        }
@@ -377,19 +464,19 @@ index 5354e64..127c8b2 100644
 +                ?: tables.lastOrNull { it.range.first < monday.range.first }
 +        } else tables.firstOrNull { it.value.htmlAttribute("ct") == "ST" }
 +        if (target != null) return html.substring(target.range.first, findTableEnd(html, target.range.first))
-@@ -190,2 +154,0 @@ internal class TimetableService(
+@@ -190,2 +233,0 @@ internal class TimetableService(
 -        val ccPattern = Regex("""\bcc="(\d+)"""", RegexOption.IGNORE_CASE)
 -        val titlePattern = Regex("""\btitle="([^"]+)"""", RegexOption.IGNORE_CASE)
-@@ -198,2 +161 @@ internal class TimetableService(
+@@ -198,2 +240 @@ internal class TimetableService(
 -        val result = linkedMapOf<Int, String>()
 -        headerPattern.findAll(headerScope).forEachIndexed { index, match ->
 +        val headers = headerPattern.findAll(headerScope).map { match ->
-@@ -201 +162,0 @@ internal class TimetableService(
+@@ -201 +241,0 @@ internal class TimetableService(
 -            val colIndex = ccPattern.find(headerTag)?.groupValues?.get(1)?.toIntOrNull() ?: index
-@@ -203 +164 @@ internal class TimetableService(
+@@ -203 +243 @@ internal class TimetableService(
 -            val titleValue = titlePattern.find(headerTag)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
 +            val titleValue = headerTag.htmlAttribute("title")?.trim()
-@@ -216,2 +177,5 @@ internal class TimetableService(
+@@ -216,2 +256,5 @@ internal class TimetableService(
 -            result[colIndex] = headerText
 -        }
 +            HeaderCell(headerTag.htmlAttribute("cc"), headerText)
@@ -397,7 +484,7 @@ index 5354e64..127c8b2 100644
 +        val aligned = if (hasVerifiedCornerHeader(headers, tableContent)) headers.drop(1) else headers
 +        val result = linkedMapOf<Int, String>()
 +        aligned.forEachIndexed { index, header -> result[header.column?.toIntOrNull() ?: index] = header.text }
-@@ -220,0 +185,24 @@ internal class TimetableService(
+@@ -220,0 +264,24 @@ internal class TimetableService(
 +    private class HeaderCell(val column: String?, val text: String)
 +
 +    /** Remove a presentation corner only when the complete body proves that cc=0 is time.

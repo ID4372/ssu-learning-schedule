@@ -38,3 +38,7 @@ When `chlwhdtn03/LMS-API` publishes an official release (`1.6.14+`) that resolve
 `TimetableService.kt` normalizes a leading empty corner only when unnumbered headers, a time column, ordered weekdays, a complete cc grid and period text all agree. It rejects real selector columns and ambiguous layouts. Synthetic 15-session coverage is not official-account acceptance. See `docs/verification/M5_시간표_빈_모서리_파서_보강_2026-11-26.md`; the cumulative runtime patch above includes this follow-up.
 
 The cumulative runtime patch is a zero-context unified diff; use `git apply --unidiff-zero --check` before applying it to the stated base.
+
+## Identified partial-response follow-up (2026-11-26)
+
+The v0.1.1 device candidate still reported a missing weekday header. `TimetableService.kt` now reuses the initial table's header only when a new table/body carries its exact, unique DOM ID and contains no explicit header. New response rows exclusively replace old courses. Changed requested scope cannot borrow old year/term controls. A focus-only response fails instead of clearing the timetable. `Timetable.kt` and `LmsApi.kt` convey a fixed structural counter code on parser failure; the app accepts only that bounded format, retains it in memory for that attempt and displays it in debug QA builds. No DOM ID, text, HTML, course name, account value or response hash is included. This is synthetic coverage, not proof of the current phone's response format.

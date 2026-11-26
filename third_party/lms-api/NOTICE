@@ -50,3 +50,8 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
   Presentation-corner follow-up (2026-11-26): internal/TimetableService.kt
   verifies complete header/body agreement before excluding an empty corner.
   Ambiguous layouts remain failures; synthetic alignment regressions added.
+
+  Partial-response follow-up (2026-11-26): internal/TimetableService.kt
+  retains headers only for an exactly identified table/body update, keeps
+  new rows exclusively and rejects missing-header focus-only responses.
+  Parse diagnostics contain bounded structural counts only.

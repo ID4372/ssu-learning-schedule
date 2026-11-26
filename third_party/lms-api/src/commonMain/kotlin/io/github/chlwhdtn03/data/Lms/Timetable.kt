@@ -36,6 +36,7 @@ class TimetableParseException(
     val columnIndex: Int,
     val rawHeader: String?,
     message: String,
+    val diagnosticCode: String? = null,
 ) : IllegalStateException(message)
 
 @Serializable

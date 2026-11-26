@@ -62,7 +62,10 @@ class TimetableViewModel(
                 selection.selected?.semester == null -> "선택한 LMS 학기에 대응하는 u-SAINT 학년도·학기를 확인해 저장해 주세요."
                 else -> "시간표 미조회"
             }
-            TimetableUiState(selection, rows, message,
+            val diagnostic = current.diagnosticCode?.takeIf { kr.ac.ssu.learningschedule.BuildConfig.DEBUG &&
+                current.failure?.name?.startsWith("PARSE") == true }
+                ?.let { safeTimetableDiagnostic(it) }
+            TimetableUiState(selection, rows, message + (diagnostic?.let { "\n진단 코드: $it" } ?: ""),
                 selection.selected?.semester?.let { "${it.academicYear}학년도 ${it.term}" },
                 current.succeededAt?.toString(), current.status == TimetableStatus.LOADING,
                 entries, selected?.token, selected?.let {
