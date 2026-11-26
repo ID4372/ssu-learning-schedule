@@ -2,6 +2,7 @@ package kr.ac.ssu.learningschedule.feature.notice
 
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.nio.channels.UnresolvedAddressException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -50,6 +51,25 @@ class NoticeRepositoryTest {
             assertEquals(NoticeStatus.NETWORK_ERROR, value.status)
             assertNull(value.page)
         }
+    }
+
+    @Test fun unresolvedDnsIsNetworkFailureForListSearchAndCategories() = runTest {
+        val requests = mutableListOf<NoticeRequest>()
+        val repo = repository { request ->
+            requests.add(request)
+            throw UnresolvedAddressException()
+        }
+        for (scope in listOf(NoticeScope(), NoticeScope(keyword = "합성 검색"))) {
+            val states = repo.fetch(scope).toList()
+            assertEquals(listOf(NoticeStatus.LOADING, NoticeStatus.NETWORK_ERROR), states.map { it.status })
+            assertTrue(states.last().notices.isEmpty())
+            assertNull(states.last().page)
+        }
+        assertEquals(NoticeStatus.NETWORK_ERROR, repo.fetchCategories().status)
+        assertEquals(3, requests.size)
+        assertTrue(requests[0] is NoticeRequest.ListPage)
+        assertTrue(requests[1] is NoticeRequest.Search)
+        assertEquals(NoticeRequest.Categories, requests[2])
     }
 
     @Test fun serviceFailuresKeepHttpAndRetryAfter() = runTest {
