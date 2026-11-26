@@ -26,7 +26,9 @@ object WeeklyTimetableSizeBuckets {
     val COMPACT = DpSize(180.dp, 180.dp)
     val MEDIUM = DpSize(260.dp, 260.dp)
     val EXPANDED = DpSize(340.dp, 380.dp)
-    val ALL: Set<DpSize> = setOf(COMPACT, MEDIUM, EXPANDED)
+    // Retain the smaller fallback and add the exact Figma canvas as a responsive size.
+    val FIGMA_REFERENCE = DpSize(370.dp, 430.dp)
+    val ALL: Set<DpSize> = setOf(COMPACT, MEDIUM, EXPANDED, FIGMA_REFERENCE)
 
     fun classify(size: DpSize): WeeklyTimetableSizeTier = classify(size.width.value, size.height.value)
 

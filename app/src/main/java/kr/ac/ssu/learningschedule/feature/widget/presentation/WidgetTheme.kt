@@ -7,10 +7,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
+import androidx.glance.background
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.color.ColorProviders as GlanceColorProviders
+import androidx.glance.layout.Box
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.material3.ColorProviders
@@ -55,7 +59,8 @@ private val WidgetV3DarkScheme = darkColorScheme(
 internal data class WidgetSubjectToneProviders(
     val container: ColorProvider,
     val title: ColorProvider,
-    val meta: ColorProvider
+    val meta: ColorProvider,
+    val room: ColorProvider = meta
 )
 
 /**
@@ -73,10 +78,13 @@ internal data class WidgetV3Palette(
     val textSecondary: ColorProvider,
     val textMuted: ColorProvider,
     val classCardSurface: ColorProvider,
+    val classCardTitle: ColorProvider,
     val classCardDivider: ColorProvider,
     val error: ColorProvider,
     val deadlineUrgent: ColorProvider,
     val deadlineWarning: ColorProvider,
+    val deadlineUrgentInk: ColorProvider,
+    val deadlineWarningInk: ColorProvider,
     val deadlineSafe: ColorProvider,
     val deadlineTrack: ColorProvider,
     val semesterBadgeBg: ColorProvider,
@@ -93,6 +101,12 @@ internal data class WidgetV3Palette(
         DeadlineHealthStatus.SAFE -> deadlineSafe
         DeadlineHealthStatus.PAST_DUE,
         DeadlineHealthStatus.NO_DEADLINE -> textMuted
+    }
+
+    fun deadlineTextColor(status: DeadlineHealthStatus): ColorProvider = when (status) {
+        DeadlineHealthStatus.URGENT -> deadlineUrgentInk
+        DeadlineHealthStatus.WARNING -> deadlineWarningInk
+        else -> deadlineColor(status)
     }
 
     fun subjectTone(slot: Int): WidgetSubjectToneProviders {
@@ -158,16 +172,19 @@ internal object WidgetThemeResolver {
         return WidgetV3Palette(
             themePreference = themePreference,
             surface = color(Color(0xFFFFFFFF), Color(0xFF182123)),
-            border = color(Color(0xFFDAE3E6), Color(0xFF2D3A3E)),
+            border = color(Color(0xFFDAE3E6), Color(0xFF334044)),
             primary = color(Color(0xFF006874), Color(0xFF80D5DD)),
             textPrimary = color(Color(0xFF182124), Color(0xFFE0E8EA)),
             textSecondary = color(Color(0xFF46565C), Color(0xFFB9C9CF)),
-            textMuted = color(Color(0xFF5A6B71), Color(0xFF96AAB0)),
-            classCardSurface = color(Color(0xFFD9F3F5), Color(0xFF004F58)),
-            classCardDivider = color(Color(0xFFBDE0E3), Color(0xFF1F666E)),
+            textMuted = color(Color(0xFF46565C), Color(0xFFB9C9CF)),
+            classCardSurface = color(Color(0xFFD4F3F5), Color(0xFF004F58)),
+            classCardTitle = color(Color(0xFF00363D), Color(0xFFD4F3F5)),
+            classCardDivider = color(Color(0xFFDAE3E6), Color(0xFF334044)),
             error = color(Color(0xFFBA1A1A), Color(0xFFFF8A80)),
-            deadlineUrgent = color(Color(0xFFBA1A1A), Color(0xFFFF8A80)),
+            deadlineUrgent = color(Color(0xFFBB343E), Color(0xFFFF8F97)),
             deadlineWarning = color(Color(0xFFCB8500), Color(0xFFF0C36A)),
+            deadlineUrgentInk = color(Color(0xFF9A1B27), Color(0xFFFFD3D6)),
+            deadlineWarningInk = color(Color(0xFF875400), Color(0xFFFFE4A5)),
             deadlineSafe = color(Color(0xFF236747), Color(0xFF9BD8B5)),
             deadlineTrack = color(Color(0xFFE9EFF1), Color(0xFF334044)),
             semesterBadgeBg = color(Color(0xFFD4F3F5), Color(0xFF1A4B50)),
@@ -177,6 +194,37 @@ internal object WidgetThemeResolver {
             todayHeaderText = color(Color(0xFF006874), Color(0xFF80D5DD)),
             gridBorder = color(Color(0xFFDAE3E6), Color(0xFF334044)),
             subjectTones = subjectTones
+        )
+    }
+
+    /** S09 V3.1 has its own grid palette; preserve the S03 color-slot ordering. */
+    fun resolveTimetable(themePreference: AppThemePreference): WidgetV3Palette {
+        fun color(light: Long, dark: Long): ColorProvider = when (themePreference) {
+            AppThemePreference.LIGHT -> ColorProvider(Color(light))
+            AppThemePreference.DARK -> ColorProvider(Color(dark))
+            AppThemePreference.SYSTEM -> DayNightColorProvider(day = Color(light), night = Color(dark))
+        }
+        val tones = listOf(
+            0xFFBDECEB to 0xFF19585D, 0xFFEAE2FF to 0xFF514279,
+            0xFFDDF1D8 to 0xFF375D40, 0xFFD4E8FF to 0xFF264B68,
+            0xFFFBE5CF to 0xFF674F38, 0xFFF9DAE8 to 0xFF70405A
+        ).map { (light, dark) ->
+            WidgetSubjectToneProviders(color(light, dark), color(0xFF182124, 0xFFF5FFFF),
+                color(0xFF405158, 0xFFD0E6E8), color(0xFF526169, 0xFFB8D3D6))
+        }
+        return resolve(themePreference).copy(
+            surface = color(0xFFFFFFFF, 0xFF172123),
+            border = color(0xFFD9E3E6, 0xFF33464A),
+            primary = color(0xFF006875, 0xFF7BE3E0),
+            textPrimary = color(0xFF182124, 0xFFF1F6F7),
+            textSecondary = color(0xFF526169, 0xFFB8D3D6),
+            textMuted = color(0xFF526169, 0xFFAFC3C6),
+            semesterBadgeBg = color(0xFFDDF6F5, 0xFF20575B),
+            semesterBadgeText = color(0xFF006875, 0xFF7BE3E0),
+            todayHeaderBg = color(0xFFD7F1F0, 0xFF22575A),
+            todayColumnBg = color(0xFFE4F5F5, 0xFF204448),
+            todayHeaderText = color(0xFF006875, 0xFF7BE3E0),
+            gridBorder = color(0xFFD9E3E6, 0xFF33464A), subjectTones = tones
         )
     }
 
@@ -236,4 +284,14 @@ internal fun WidgetDeadlineHealthBar(
         color = palette.deadlineColor(evaluation.status),
         backgroundColor = palette.deadlineTrack
     )
+}
+
+/** RemoteViews-compatible 1dp outline; content padding is measured inside this frame. */
+@Composable
+internal fun WidgetFrame(palette: WidgetV3Palette, radius: Dp, content: @Composable () -> Unit) {
+    Box(GlanceModifier.fillMaxSize().background(palette.border).cornerRadius(radius).padding(1.dp)) {
+        Box(GlanceModifier.fillMaxSize().background(palette.surface).cornerRadius(radius - 1.dp)) {
+            content()
+        }
+    }
 }

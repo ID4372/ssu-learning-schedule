@@ -58,7 +58,8 @@ class SsuWeeklyTimetableWidget(
     private val deepLinkIntentProvider: (Context, WidgetDeepLinkRequest) -> Intent? = ::resolveDefaultTimetableDeepLinkIntent
 ) : GlanceAppWidget() {
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(WeeklyTimetableSizeBuckets.ALL)
+    // Use launcher dimensions, not the closest smaller design canvas.
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val loaded = loadVerifiedData(context)
@@ -75,7 +76,7 @@ class SsuWeeklyTimetableWidget(
                 sizeTier = sizeTier,
                 now = now
             )
-            val palette = WidgetThemeResolver.resolve(uiState.themePreference)
+            val palette = WidgetThemeResolver.resolveTimetable(uiState.themePreference)
             GlanceTheme(colors = palette.glanceColorProviders()) {
                 SsuWeeklyTimetableWidgetContent(
                     state = uiState,
@@ -424,18 +425,13 @@ private fun CompactWeeklyTimetableContent(
                         ),
                         maxLines = 1
                     )
-                    Text(
-                        text = if (block.classroom.isNotBlank()) {
-                            "${block.timeRangeText} · ${block.classroom}"
-                        } else {
-                            block.timeRangeText
-                        },
-                        style = TextStyle(
-                            color = tone.meta,
-                            fontSize = 9.sp
-                        ),
-                        maxLines = 1
-                    )
+                    if (block.classroom.isNotBlank()) {
+                        Text(
+                            text = block.classroom,
+                            style = TextStyle(color = tone.room, fontSize = 9.sp),
+                            maxLines = 1
+                        )
+                    }
                 }
                 Spacer(modifier = GlanceModifier.height(4.dp))
             }
@@ -452,13 +448,11 @@ private fun GridWeeklyTimetableContent(
     actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
     val isExpanded = state.sizeTier == WeeklyTimetableSizeTier.EXPANDED
-    val outerPadding = if (isExpanded) 12.dp else 8.dp
+    val outerPadding = if (isExpanded) 13.dp else 8.dp
     val totalHours = (state.endHour - state.startHour).coerceAtLeast(1)
-    val chromeHeightDp = if (isExpanded) 104f else 84f
-    val hourHeightDp = ((availableHeightDp - chromeHeightDp) / totalHours).coerceIn(
-        if (isExpanded) 24f else 15f,
-        if (isExpanded) 32f else 22f
-    )
+    // At 370x430: 26dp day header + 300dp body, 326dp total grid.
+    val chromeHeightDp = if (isExpanded) 130f else 84f
+    val hourHeightDp = weeklyTimetableHourHeight(availableHeightDp, chromeHeightDp, totalHours)
     val minuteHeightDp = hourHeightDp / 60f
     val totalGridHeightDp = hourHeightDp * totalHours
 
@@ -470,157 +464,118 @@ private fun GridWeeklyTimetableContent(
     val rootModifier = GlanceModifier
         .fillMaxSize()
         .background(palette.surface)
-        .cornerRadius(16.dp)
-        .padding(outerPadding)
+        .padding(outerPadding - 1.dp)
         .let { if (openTimetableAction != null) it.clickable(openTimetableAction) else it }
 
-    Column(
-        modifier = rootModifier,
-        verticalAlignment = Alignment.Top,
-        horizontalAlignment = Alignment.Start
-    ) {
-        // 헤더: 좌측 타이틀 + 우측 학기 배지 (클릭 시 S03 이동)
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    WidgetFrame(palette, if (isExpanded) 20.dp else 16.dp) {
+        Column(
+            modifier = rootModifier,
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .width(4.dp)
-                    .height(if (isExpanded) 16.dp else 13.dp)
-                    .background(palette.primary)
-                    .cornerRadius(2.dp)
-            ) {}
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            Text(
-                text = "주간 시간표",
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = palette.textPrimary,
-                    fontSize = if (isExpanded) 15.sp else 13.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            if (state.semesterBadgeText != null) {
+            // 헤더: 좌측 타이틀 + 우측 학기 배지 (클릭 시 S03 이동)
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = GlanceModifier
-                        .background(palette.semesterBadgeBg)
-                        .cornerRadius(10.dp)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .width(4.dp)
+                        .height(if (isExpanded) 18.dp else 13.dp)
+                        .background(palette.primary)
+                        .cornerRadius(2.dp)
+                ) {}
+                Spacer(modifier = GlanceModifier.width(if (isExpanded) 8.dp else 6.dp))
+                Text(
+                    text = "주간 시간표",
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(
+                        color = palette.textPrimary,
+                        fontSize = if (isExpanded) 16.sp else 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                if (state.semesterBadgeText != null) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(palette.semesterBadgeBg)
+                            .cornerRadius(11.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = state.semesterBadgeText,
+                            style = TextStyle(
+                                color = palette.semesterBadgeText,
+                                fontSize = if (isExpanded) 8.7.sp else 9.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = state.semesterBadgeText,
+                        text = if (state.hasSyncWarning) {
+                            "이전 저장 시간표 · 갱신 실패"
+                        } else {
+                            "이번 학기 · 주간 반복 수업"
+                        },
+                        modifier = GlanceModifier.defaultWeight(),
                         style = TextStyle(
-                            color = palette.semesterBadgeText,
-                            fontSize = if (isExpanded) 10.sp else 9.sp,
-                            fontWeight = FontWeight.Bold
+                            color = if (state.hasSyncWarning) palette.error else palette.textMuted,
+                            fontSize = 9.sp
                         ),
                         maxLines = 1
                     )
                 }
             }
-        }
 
-        if (isExpanded) {
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (state.hasSyncWarning) {
-                        "이전 저장 시간표 · 갱신 실패"
-                    } else {
-                        "이번 학기 · 주간 반복 수업"
-                    },
-                    modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(
-                        color = if (state.hasSyncWarning) palette.error else palette.textMuted,
-                        fontSize = 10.sp
-                    ),
-                    maxLines = 1
-                )
-            }
-        }
+            Spacer(modifier = GlanceModifier.height(if (isExpanded) 10.dp else 6.dp))
 
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        // 요일 헤더 행 (월~금 5열, 오늘 요일 강조)
-        val timeAxisWidth = if (isExpanded) 22.dp else 18.dp
-        Column(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(palette.gridBorder)
-                .cornerRadius(10.dp)
-                .padding(1.dp)
-        ) {
+            // 요일 헤더 행 (월~금 5열, 오늘 요일 강조)
+            val timeAxisWidth = if (isExpanded) 26.dp else 18.dp
             Column(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .background(palette.surface)
+                    .background(palette.gridBorder)
                     .cornerRadius(9.dp)
+                    .padding(1.dp)
             ) {
-                Row(
+                Column(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .height(if (isExpanded) 24.dp else 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(palette.surface)
+                        .cornerRadius(8.dp)
                 ) {
-                    Spacer(modifier = GlanceModifier.width(timeAxisWidth))
-                    for (column in state.weekdayColumns) {
-                        Box(
-                            modifier = GlanceModifier
-                                .defaultWeight()
-                                .fillMaxHeight()
-                                .background(if (column.isToday) palette.todayHeaderBg else palette.surface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = column.shortLabel,
-                                style = TextStyle(
-                                    color = if (column.isToday) palette.todayHeaderText else palette.textPrimary,
-                                    fontSize = if (isExpanded) 11.sp else 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                ),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                // 격자 본문: 좌측 09~18 시간축 + 우측 월~금 5열 비례 배치
-                Row(
-                    modifier = GlanceModifier
-                        .fillMaxWidth()
-                        .height(totalGridHeightDp.dp)
-                ) {
-                    // 세로 시간축 (09 ~ 18)
-                    Column(
+                    Row(
                         modifier = GlanceModifier
-                            .width(timeAxisWidth)
-                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .height(if (isExpanded) 24.dp else 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        for (hour in state.startHour until state.endHour) {
+                        Spacer(modifier = GlanceModifier.width(timeAxisWidth))
+                        for (column in state.weekdayColumns) {
                             Box(
                                 modifier = GlanceModifier
-                                    .fillMaxWidth()
-                                    .height(hourHeightDp.dp),
-                                contentAlignment = Alignment.TopCenter
+                                    .defaultWeight()
+                                    .fillMaxHeight()
+                                    .background(if (column.isToday) palette.todayHeaderBg else palette.surface),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = GlanceModifier
-                                        .fillMaxWidth()
-                                        .height(1.dp)
-                                        .background(palette.gridBorder)
-                                ) {}
                                 Text(
-                                    text = hour.toString().padStart(2, '0'),
-                                    modifier = GlanceModifier.padding(top = 2.dp),
+                                    text = column.shortLabel,
                                     style = TextStyle(
-                                        color = palette.textMuted,
-                                        fontSize = if (isExpanded) 9.sp else 8.sp,
+                                        color = if (column.isToday) palette.todayHeaderText else palette.textPrimary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center
                                     ),
                                     maxLines = 1
@@ -629,74 +584,114 @@ private fun GridWeeklyTimetableContent(
                         }
                     }
 
-                    // 월~금 5열
-                    for (column in state.weekdayColumns) {
-                        Box(
+                    // 격자 본문: 좌측 09~18 시간축 + 우측 월~금 5열 비례 배치
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .height(totalGridHeightDp.dp)
+                    ) {
+                        // 세로 시간축 (09 ~ 18)
+                        Column(
                             modifier = GlanceModifier
-                                .defaultWeight()
+                                .width(timeAxisWidth)
                                 .fillMaxHeight()
-                                .background(if (column.isToday) palette.todayColumnBg else palette.surface)
                         ) {
-                            // 시간 구분선 레이어
-                            Column(modifier = GlanceModifier.fillMaxSize()) {
-                                for (hour in state.startHour until state.endHour) {
-                                    Column(
+                            for (hour in state.startHour until state.endHour) {
+                                Box(
+                                    modifier = GlanceModifier
+                                        .fillMaxWidth()
+                                        .height(hourHeightDp.dp),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    Box(
                                         modifier = GlanceModifier
                                             .fillMaxWidth()
-                                            .height(hourHeightDp.dp)
-                                    ) {
-                                        Box(
-                                            modifier = GlanceModifier
-                                                .fillMaxWidth()
-                                                .height(1.dp)
-                                                .background(palette.gridBorder)
-                                        ) {}
-                                    }
+                                            .height(1.dp)
+                                            .background(palette.gridBorder)
+                                    ) {}
+                                    Text(
+                                        text = hour.toString().padStart(2, '0'),
+                                        modifier = GlanceModifier.padding(top = 2.dp),
+                                        style = TextStyle(
+                                            color = palette.textMuted,
+                                            fontSize = if (isExpanded) 8.5.sp else 8.sp,
+                                            textAlign = TextAlign.Center
+                                        ),
+                                        maxLines = 1
+                                    )
                                 }
                             }
+                        }
 
-                            // 좌측 1dp 세로 경계선
+                        // 월~금 5열
+                        for (column in state.weekdayColumns) {
                             Box(
                                 modifier = GlanceModifier
-                                    .width(1.dp)
+                                    .defaultWeight()
                                     .fillMaxHeight()
-                                    .background(palette.gridBorder)
-                            ) {}
-
-                            // 수업 블록 레이어 (겹치는 수업은 레인 분리)
-                            if (column.blocks.isNotEmpty()) {
-                                val gridStartMinute = state.startHour * 60
-                                Row(
-                                    modifier = GlanceModifier
-                                        .fillMaxSize()
-                                        .padding(start = 2.dp, end = 1.dp)
-                                ) {
-                                    for (lane in 0 until column.laneCount) {
-                                        val laneBlocks = column.blocks.filter { it.lane == lane }
+                                    .background(if (column.isToday) palette.todayColumnBg else palette.surface)
+                            ) {
+                                // 시간 구분선 레이어
+                                Column(modifier = GlanceModifier.fillMaxSize()) {
+                                    for (hour in state.startHour until state.endHour) {
                                         Column(
                                             modifier = GlanceModifier
-                                                .defaultWeight()
-                                                .fillMaxHeight()
+                                                .fillMaxWidth()
+                                                .height(hourHeightDp.dp)
                                         ) {
-                                            var cursorMinute = gridStartMinute
-                                            for (block in laneBlocks) {
-                                                val gapMinutes = (block.clampedStartMinute - cursorMinute).coerceAtLeast(0)
-                                                if (gapMinutes > 0) {
-                                                    Spacer(modifier = GlanceModifier.height((gapMinutes * minuteHeightDp).dp))
+                                            Box(
+                                                modifier = GlanceModifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(palette.gridBorder)
+                                            ) {}
+                                        }
+                                    }
+                                }
+
+                                // 좌측 1dp 세로 경계선
+                                Box(
+                                    modifier = GlanceModifier
+                                        .width(1.dp)
+                                        .fillMaxHeight()
+                                        .background(palette.gridBorder)
+                                ) {}
+
+                                // 수업 블록 레이어 (겹치는 수업은 레인 분리)
+                                if (column.blocks.isNotEmpty()) {
+                                    val gridStartMinute = state.startHour * 60
+                                    Row(
+                                        modifier = GlanceModifier
+                                            .fillMaxSize()
+                                            .padding(start = 2.dp, end = 1.dp)
+                                    ) {
+                                        for (lane in 0 until column.laneCount) {
+                                            val laneBlocks = column.blocks.filter { it.lane == lane }
+                                            Column(
+                                                modifier = GlanceModifier
+                                                    .defaultWeight()
+                                                    .fillMaxHeight()
+                                            ) {
+                                                var cursorMinute = gridStartMinute
+                                                for (block in laneBlocks) {
+                                                    val gapMinutes = (block.clampedStartMinute - cursorMinute).coerceAtLeast(0)
+                                                    if (gapMinutes > 0) {
+                                                        Spacer(modifier = GlanceModifier.height((gapMinutes * minuteHeightDp).dp))
+                                                    }
+                                                    val durationMinutes = (block.clampedEndMinute - block.clampedStartMinute).coerceAtLeast(15)
+                                                    val blockHeightDp = (durationMinutes * minuteHeightDp).coerceAtLeast(16f)
+                                                    TimetableGridBlock(
+                                                        block = block,
+                                                        blockHeightDp = blockHeightDp,
+                                                        isExpanded = isExpanded,
+                                                        singleLane = column.laneCount == 1,
+                                                        palette = palette,
+                                                        deepLinkScope = state.deepLinkScope,
+                                                        widgetInstanceKey = widgetInstanceKey,
+                                                        actionBuilder = actionBuilder
+                                                    )
+                                                    cursorMinute = maxOf(cursorMinute, block.clampedEndMinute)
                                                 }
-                                                val durationMinutes = (block.clampedEndMinute - block.clampedStartMinute).coerceAtLeast(15)
-                                                val blockHeightDp = (durationMinutes * minuteHeightDp).coerceAtLeast(16f)
-                                                TimetableGridBlock(
-                                                    block = block,
-                                                    blockHeightDp = blockHeightDp,
-                                                    isExpanded = isExpanded,
-                                                    singleLane = column.laneCount == 1,
-                                                    palette = palette,
-                                                    deepLinkScope = state.deepLinkScope,
-                                                    widgetInstanceKey = widgetInstanceKey,
-                                                    actionBuilder = actionBuilder
-                                                )
-                                                cursorMinute = maxOf(cursorMinute, block.clampedEndMinute)
                                             }
                                         }
                                     }
@@ -706,35 +701,35 @@ private fun GridWeeklyTimetableContent(
                     }
                 }
             }
-        }
 
-        Spacer(modifier = GlanceModifier.height(6.dp))
+            Spacer(modifier = GlanceModifier.height(if (isExpanded) 10.dp else 6.dp))
 
-        // 하단 바: 오늘 강조 또는 주말/범위외 안내 + 시간표 열기 ›
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val leftCaption = state.extraTimetableNotice ?: state.todayHighlightText
-            Text(
-                text = leftCaption,
-                modifier = GlanceModifier.defaultWeight(),
-                style = TextStyle(
-                    color = palette.primary,
-                    fontSize = if (isExpanded) 11.sp else 10.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                maxLines = 1
-            )
-            Text(
-                text = "시간표 열기 ›",
-                style = TextStyle(
-                    color = palette.textSecondary,
-                    fontSize = if (isExpanded) 11.sp else 10.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                maxLines = 1
-            )
+            // 하단 바: 오늘 강조 또는 주말/범위외 안내 + 시간표 열기 ›
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val leftCaption = state.extraTimetableNotice ?: state.todayHighlightText
+                Text(
+                    text = leftCaption,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(
+                        color = palette.primary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Text(
+                    text = "시간표 열기 ›",
+                    style = TextStyle(
+                        color = palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -756,13 +751,8 @@ private fun TimetableGridBlock(
         widgetInstanceKey = widgetInstanceKey,
         actionBuilder = actionBuilder
     )
-    val showTime = isExpanded && singleLane && blockHeightDp >= 36f
-    val showClassroom = isExpanded && singleLane && blockHeightDp >= 48f && block.classroom.isNotBlank()
-    val titleMaxLines = when {
-        !isExpanded || !singleLane -> 1
-        blockHeightDp >= 36f -> 2
-        else -> 1
-    }
+    val blockLayout = weeklyTimetableBlockLayout(blockHeightDp, isExpanded, singleLane,
+        block.classroom.isNotBlank())
 
     val modifier = GlanceModifier
         .fillMaxWidth()
@@ -770,7 +760,7 @@ private fun TimetableGridBlock(
         .padding(bottom = 1.dp, end = 1.dp)
         .background(tone.container)
         .cornerRadius(6.dp)
-        .padding(horizontal = if (singleLane) 4.dp else 2.dp, vertical = 2.dp)
+        .padding(start = if (singleLane) 4.dp else 2.dp, end = if (singleLane) 4.dp else 2.dp, top = 3.dp)
         .let { if (blockAction != null) it.clickable(blockAction) else it }
 
     Column(
@@ -780,29 +770,21 @@ private fun TimetableGridBlock(
     ) {
         Text(
             text = block.subjectName,
+            modifier = if (blockLayout.showClassroom) GlanceModifier.height(blockLayout.titleHeightDp.dp) else GlanceModifier,
             style = TextStyle(
                 color = tone.title,
-                fontSize = if (isExpanded && singleLane) 9.sp else 8.sp,
+                fontSize = if (isExpanded && singleLane) 9.2.sp else 8.sp,
                 fontWeight = FontWeight.Bold
             ),
-            maxLines = titleMaxLines
+            maxLines = blockLayout.titleMaxLines
         )
-        if (showTime) {
-            Text(
-                text = block.timeRangeText,
-                style = TextStyle(
-                    color = tone.meta,
-                    fontSize = 8.sp
-                ),
-                maxLines = 1
-            )
-        }
-        if (showClassroom) {
+        if (blockLayout.showClassroom) {
             Text(
                 text = block.classroom,
+                modifier = GlanceModifier.height(blockLayout.classroomHeightDp.dp),
                 style = TextStyle(
-                    color = tone.meta,
-                    fontSize = 8.sp
+                    color = tone.room,
+                    fontSize = if (isExpanded) 8.5.sp else 7.5.sp
                 ),
                 maxLines = 1
             )
