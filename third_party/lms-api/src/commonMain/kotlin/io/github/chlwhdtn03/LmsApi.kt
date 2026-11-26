@@ -4,6 +4,7 @@ import io.github.chlwhdtn03.data.Lms.*
 import io.github.chlwhdtn03.internal.*
 import io.ktor.client.*
 import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.cookies.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -24,6 +25,7 @@ private val lmsJson = Json {
 private class ResettableCookiesStorage : CookiesStorage {
     private val mutex = Mutex()
     private var delegate: CookiesStorage = AcceptAllCookiesStorage()
+    private val cookieLocations = linkedMapOf<String, String>()
 
     override suspend fun get(requestUrl: Url): List<Cookie> {
         mutex.lock()
@@ -38,6 +40,11 @@ private class ResettableCookiesStorage : CookiesStorage {
         mutex.lock()
         try {
             delegate.addCookie(requestUrl, cookie)
+            val origin = SESSION_ORIGINS.firstOrNull {
+                val allowed = Url(it)
+                allowed.protocol == requestUrl.protocol && allowed.host == requestUrl.host && allowed.port == requestUrl.port
+            }
+            if (origin != null) cookieLocations[origin + requestUrl.encodedPath.removePrefix("/")] = origin
         } finally {
             mutex.unlock()
         }
@@ -48,9 +55,16 @@ private class ResettableCookiesStorage : CookiesStorage {
         try {
             delegate.close()
             delegate = AcceptAllCookiesStorage()
+            cookieLocations.clear()
         } finally {
             mutex.unlock()
         }
+    }
+
+    suspend fun snapshot(): List<StoredLmsCookie> = mutex.withLock {
+        cookieLocations.flatMap { (location, origin) ->
+            delegate.get(Url(location)).map { StoredLmsCookie(origin, renderSetCookieHeader(it)) }
+        }.distinctBy { it.origin to it.header }
     }
 
     override fun close() {
@@ -66,6 +80,11 @@ internal val client = HttpClient() {
     }
     install(ContentNegotiation) {
         json(lmsJson)
+    }
+    install(HttpTimeout) {
+        requestTimeoutMillis = 30_000
+        connectTimeoutMillis = 10_000
+        socketTimeoutMillis = 20_000
     }
     followRedirects = true
 }
@@ -132,7 +151,16 @@ object LmsApi {
         todoService = todoService,
         ensureLoggedIn = ::checkLoggedIn,
     )
-    private val webDynproService = WebDynproService(client, ::checkLoggedIn)
+    private val saintSessionMutex = Mutex()
+    private var saintSessionReady = false
+    private val webDynproService = WebDynproService(client, ::checkLoggedIn) {
+        saintSessionMutex.withLock {
+            if (!saintSessionReady) {
+                authService.prepareSaintSession()
+                saintSessionReady = true
+            }
+        }
+    }
     private val timetableService = TimetableService(webDynproService)
     private val graduateTableService = GraduateTableService(webDynproService)
     private val tuitionTableService = TuitionTableService(webDynproService)
@@ -140,7 +168,7 @@ object LmsApi {
     private val gradeService = GradeService(webDynproService, gradeCache)
     private val chapelService = ChapelService(webDynproService, chapelCache)
     private val preRegistrationService = PreRegistrationService(webDynproService)
-    private val courseCatalogService = CourseCatalogService(WebDynproService(client) {})
+    private val courseCatalogService = CourseCatalogService(WebDynproService(client, {}))
 
     internal data class UnsubmittedStats(
         val totalCount: Int = 0,
@@ -148,6 +176,47 @@ object LmsApi {
     ) {
         val ratio: Double
             get() = if (totalCount == 0) 0.0 else unsubmittedCount.toDouble() / totalCount
+    }
+
+    /** Application-only learning read: three courses at most, no unused notices/grades. */
+    @OptIn(ExperimentalTime::class)
+    fun getLearningTodoList(term: Term, completion: (LmsSubjectsResult) -> Unit) {
+        launchSubjectsResult(completion) {
+            withTimeout(60_000) { todoService.getLearningTodoList(term) }
+        }
+    }
+
+    /** Sensitive opaque snapshot: the caller must use encrypted, backup-excluded storage. */
+    @OptIn(ExperimentalTime::class)
+    suspend fun exportSession(): String = sessionMutex.withLock {
+        checkLoggedIn()
+        val cookies = lmsCookiesStorage.snapshot()
+        lmsJson.encodeToString(StoredLmsSession(identity = lmsId, bearer = apiBearerToken,
+            savedAt = kotlin.time.Clock.System.now().toEpochMilliseconds(), cookies = cookies))
+    }
+
+    /** Restore only after the server confirms ownership; a stale snapshot never grants access. */
+    @OptIn(ExperimentalTime::class)
+    suspend fun restoreSession(snapshot: String): String? = sessionMutex.withLock {
+        resetSession()
+        try {
+            require(snapshot.length <= 1024 * 1024)
+            val stored = lmsJson.decodeFromString<StoredLmsSession>(snapshot)
+            require(stored.isUsable(kotlin.time.Clock.System.now().toEpochMilliseconds()))
+            stored.cookies.forEach { cookie ->
+                lmsCookiesStorage.addCookie(Url(cookie.origin), parseServerSetCookieHeader(cookie.header))
+            }
+            val info = withTimeout(15_000) { authService.getLoginInfo(stored.identity) }
+            require(info.user_login == stored.identity)
+            lmsId = stored.identity
+            apiBearerToken = stored.bearer
+            isLoggined = true
+            stored.identity
+        } catch (error: Throwable) {
+            withContext(NonCancellable) { resetSession() }
+            if (error is CancellationException || error is kotlinx.io.IOException) throw error
+            null
+        }
     }
 
     private fun checkLoggedIn() {
@@ -163,6 +232,7 @@ object LmsApi {
 
     private suspend fun resetSession() {
         isLoggined = false
+        saintSessionReady = false
         lmsId = ""
         apiBearerToken = ""
         clearCachedUserData()
@@ -170,7 +240,8 @@ object LmsApi {
     }
 
     private fun Throwable.toResultMessage(): String {
-        return message ?: "알 수 없는 오류가 발생했습니다."
+        return if (this is TimeoutCancellationException) "Request timeout has expired"
+            else message ?: "알 수 없는 오류가 발생했습니다."
     }
 
     private fun launchLoginResult(
@@ -257,7 +328,7 @@ object LmsApi {
         try {
             resetSession()
             return try {
-                val session = authService.login(id, password)
+                val session = withTimeout(45_000) { authService.login(id, password) }
                 lmsId = session.userId
                 apiBearerToken = session.bearerToken
                 isLoggined = true
@@ -570,7 +641,7 @@ object LmsApi {
 
     @Throws(Exception::class)
     suspend fun getTimetable(year: String?, semester: Semester?): Timetable {
-        return timetableService.getTimetable(year, semester)
+        return withTimeout(45_000) { timetableService.getTimetable(year, semester) }
     }
 
     fun getTimetable(year: String?, semester: Semester?, completion: (LmsTimetableResult) -> Unit) {
@@ -578,7 +649,17 @@ object LmsApi {
             val result = try {
                 LmsTimetableResult(success = true, timetable = getTimetable(year, semester))
             } catch (throwable: Throwable) {
-                LmsTimetableResult(success = false, errorMessage = throwable.toResultMessage())
+                LmsTimetableResult(success = false, errorMessage = when (throwable) {
+                    is TimetableParseException -> "TIMETABLE_PARSE_" + throwable.reason.name +
+                        (throwable.diagnosticCode?.let { "|$it" } ?: "")
+                    is io.ktor.client.plugins.HttpRequestTimeoutException, is TimeoutCancellationException -> "TIMETABLE_TIMEOUT"
+                    is WebDynproSessionException -> "TIMETABLE_SESSION"
+                    is kotlinx.io.IOException -> "TIMETABLE_NETWORK"
+                    else -> when (throwable.message) {
+                        "ZCMW2102 Web Dynpro 로그인 세션이 유효하지 않습니다." -> throwable.message
+                        else -> "TIMETABLE_SERVICE"
+                    }
+                })
             }
             completion(result)
         }

@@ -27,7 +27,8 @@ data class TimetableUiState(
     val entries: List<TimetableEntry> = emptyList(),
     val detailToken: String? = null,
     val detail: TimetableEntry? = null,
-    val hasSnapshot: Boolean = false
+    val hasSnapshot: Boolean = false,
+    val diagnosticReport: String? = null
 )
 class TimetableViewModel(
     private val repository: TimetableRepository,
@@ -46,6 +47,13 @@ class TimetableViewModel(
             val message = when {
                 selection.failure == SemesterFailure.SAVE -> "조회 학기 연결 저장에 실패했습니다. 다시 시도해 주세요."
                 current.failure == TimetableFailure.STORAGE -> "시간표 캐시를 읽거나 저장하지 못했습니다. 다시 시도해 주세요."
+                current.failure == TimetableFailure.PARSE_MISSING_HEADER -> "시간표 해석 오류: 요일 정보가 없습니다."
+                current.failure == TimetableFailure.PARSE_UNSUPPORTED_HEADER -> "시간표 해석 오류: 요일 표기를 확인할 수 없습니다."
+                current.failure == TimetableFailure.PARSE_DUPLICATE_HEADER -> "시간표 해석 오류: 요일 정보가 중복되어 있습니다."
+                current.failure == TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH -> "시간표 해석 오류: 시간·요일 열 위치가 맞지 않습니다."
+                current.failure == TimetableFailure.PARSE -> "학교 시간표 형식을 해석하지 못했습니다. 다시 시도해 주세요."
+                current.failure == TimetableFailure.SESSION -> "학교 시간표 조회 화면을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요."
+                current.failure == TimetableFailure.TIMEOUT -> "학교 시간표 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요."
                 current.failure == TimetableFailure.NETWORK -> "네트워크 연결을 확인한 뒤 다시 시도해 주세요."
                 current.failure == TimetableFailure.SCOPE_MISMATCH -> "응답 학기가 요청과 다르거나 확인되지 않습니다. 시간표를 적용하지 않았습니다."
                 current.failure != null -> "시간표 서비스 조회에 실패했습니다. 다시 시도해 주세요."
@@ -55,12 +63,15 @@ class TimetableViewModel(
                 selection.selected?.semester == null -> "선택한 LMS 학기에 대응하는 u-SAINT 학년도·학기를 확인해 저장해 주세요."
                 else -> "시간표 미조회"
             }
-            TimetableUiState(selection, rows, message,
+            val diagnostic = current.diagnosticCode?.takeIf { kr.ac.ssu.learningschedule.BuildConfig.DEBUG &&
+                current.failure?.name?.startsWith("PARSE") == true }
+                ?.let { safeTimetableDiagnostic(it) }
+            TimetableUiState(selection, rows, message + (diagnostic?.let { "\n진단 코드: ${it.substringBefore('~')}" } ?: ""),
                 selection.selected?.semester?.let { "${it.academicYear}학년도 ${it.term}" },
                 current.succeededAt?.toString(), current.status == TimetableStatus.LOADING,
                 entries, selected?.token, selected?.let {
                     resolveTimetableEntry(it.key, result, selection, authentication.session)
-                }, current.snapshot != null)
+                }, current.snapshot != null, diagnosticReport = diagnostic)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TimetableUiState())
 

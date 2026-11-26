@@ -66,9 +66,9 @@ jobs:
       - name: Verify public source checker with offline fixtures
         run: python3 -m unittest discover -s docs/verification -p test_public_notice_source_check.py -v
 
-      - name: Build debug APK and instrumentation test APK
+      - name: Build debug, side-by-side QA and instrumentation test APKs
         # Keep compiling androidTest sources for device verification.
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --stacktrace --console=plain
+        run: ./gradlew :app:assembleDebug :app:assembleQa :app:assembleDebugAndroidTest --no-daemon --stacktrace --console=plain
 
       - name: Prepare debug APK build provenance for device QA
         working-directory: app/build/outputs/apk/debug
@@ -97,6 +97,32 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Prepare and verify side-by-side QA APK provenance
+        working-directory: app/build/outputs/apk/qa
+        run: |
+          test -s app-qa.apk
+          {
+            printf 'source_checkout_sha=%s\n' "$GITHUB_SHA"
+            printf 'variant=qa\n'
+            printf 'application_id=kr.ac.ssu.learningschedule.qa\n'
+            sha256sum app-qa.apk
+          } > BUILD_INFO.txt
+          test "$(wc -l < BUILD_INFO.txt)" -eq 4
+          grep -Fx "source_checkout_sha=$GITHUB_SHA" BUILD_INFO.txt
+          grep -Fx 'variant=qa' BUILD_INFO.txt
+          grep -Fx 'application_id=kr.ac.ssu.learningschedule.qa' BUILD_INFO.txt
+          tail -n 1 BUILD_INFO.txt | grep -Ex '[0-9a-f]{64}  app-qa.apk' | sha256sum --check --strict -
+
+      - name: Upload QA APK without replacing the existing app
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssu-learning-schedule-qa-apk
+          path: |
+            app/build/outputs/apk/qa/app-qa.apk
+            app/build/outputs/apk/qa/BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 7
 

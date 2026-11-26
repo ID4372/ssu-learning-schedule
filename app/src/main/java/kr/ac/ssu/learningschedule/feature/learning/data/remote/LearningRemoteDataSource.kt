@@ -19,7 +19,8 @@ class LearningDeadlines(
 class RemoteLearningItem(
     val type: String, val assignmentId: Int?, val componentId: Int?, val moduleItemId: Int?,
     val title: String, val url: String?, val deadlines: LearningDeadlines,
-    val description: String? = null
+    val description: String? = null,
+    val pointsPossible: Double? = null, val submissionMethod: String? = null
 ) {
     override fun toString(): String = "RemoteLearningItem(redacted)"
 }
@@ -74,7 +75,9 @@ class LmsLearningRemoteDataSource(
                         item.moduleItemId, item.title, item.url,
                         LearningDeadlines(item.due_date, item.due_at, item.submission_deadline,
                             item.late_at, item.lock_at, item.unlock_at),
-                        description = item.description)
+                        description = item.description,
+                        pointsPossible = item.points_possible?.takeIf { it.isFinite() && it >= 0 },
+                        submissionMethod = item.submission_types?.filter { it.isNotBlank() }?.distinct()?.joinToString(", ")?.takeIf { it.isNotBlank() })
                 })
         })
     }

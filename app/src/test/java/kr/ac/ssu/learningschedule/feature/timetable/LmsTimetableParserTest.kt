@@ -41,6 +41,68 @@ import org.junit.Test
  */
 class LmsTimetableParserTest {
 
+    private fun cornerFixture(selectorCells: Boolean = false, courseInPeriodColumn: Boolean = false,
+        omitSaturdayCells: Boolean = false, explicitShiftedHeaders: Boolean = false): String {
+        val titles = listOf("", "시간", "월", "화", "수", "목", "금", "토")
+        val headers = titles.mapIndexed { index, title ->
+            val column = if (explicitShiftedHeaders) "cc=\"$index\"" else ""
+            "<th $column title=\"$title\">$title</th>"
+        }.joinToString("")
+        val counts = listOf(4, 4, 4, 2, 1, 0)
+        val rows = (1..10).joinToString("") { period ->
+            buildString {
+                append("<tr>")
+                if (selectorCells) append("<td cc=\"0\"><input type=\"checkbox\"></td>")
+                val periodColumn = if (selectorCells) 1 else 0
+                val periodText = if (courseInPeriodColumn) "Synthetic course<br>Synthetic instructor" else "$period 교시<br>(09:00-09:50)"
+                append("<td cc=\"$periodColumn\">$periodText</td>")
+                counts.forEachIndexed { day, count ->
+                    if (omitSaturdayCells && day == 5) return@forEachIndexed
+                    val column = day + periodColumn + 1
+                    val text = if (period <= count) "Synthetic-$day-$period<br>Synthetic instructor<br>09:00-09:50<br>Synthetic room" else ""
+                    append("<td cc=\"$column\">$text</td>")
+                }
+                append("</tr>")
+            }
+        }
+        return wrapTable(headers, rows)
+    }
+
+    @Test fun verifiedBlankCornerPreservesAllFifteenSyntheticSessionsAndTheirDays() {
+        val parsed = invokeParseTimetable(cornerFixture())
+        assertEquals(15, parsed.items.size)
+        val expected = mapOf(ApiDayOfWeek.MONDAY to 4, ApiDayOfWeek.TUESDAY to 4,
+            ApiDayOfWeek.WEDNESDAY to 4, ApiDayOfWeek.THURSDAY to 2, ApiDayOfWeek.FRIDAY to 1)
+        assertEquals(expected, parsed.items.groupingBy { it.dayOfWeek }.eachCount())
+        for (cell in parsed.items) {
+            val sourceDay = cell.subject.split('-')[1].toInt()
+            assertEquals(ApiDayOfWeek.entries[sourceDay], cell.dayOfWeek)
+        }
+    }
+
+    @Test fun blankCornerNeverShiftsARealSelectorColumnOrIncompleteGrid() {
+        for (html in listOf(cornerFixture(selectorCells = true), cornerFixture(courseInPeriodColumn = true),
+            cornerFixture(omitSaturdayCells = true), cornerFixture(explicitShiftedHeaders = true))) {
+            assertParseFailsWithReason(html, "HEADER_COLUMN_MISMATCH")
+        }
+    }
+
+    @Test fun singleQuotedAndSpacedTableAttributesPreserveDayAndSourceScope() {
+        val parsed = invokeParseTimetable("""
+            <label for = 'year[1]'>학년도</label><input value = '2026학년도' id = 'year[1]'>
+            <label for = 'term[1]'>학기</label><input value = '2학기' id = 'term[1]'>
+            <table ct = 'ST'><thead><tr>
+            <th cc = '0' title = '시간'>시간</th><th cc = '1' title = '월'>월</th>
+            </tr></thead><tbody><tr><td cc = '0'>1교시<br>09:00-09:50</td>
+            <td cc = '1'>Synthetic course<br>Synthetic teacher<br>09:00-09:50<br>Synthetic room</td>
+            </tr></tbody></table>
+        """.trimIndent())
+        assertEquals("2026학년도", parsed.year)
+        assertEquals("2학기", parsed.semester)
+        assertEquals(1, parsed.items.size)
+        assertEquals(ApiDayOfWeek.MONDAY, parsed.items.single().dayOfWeek)
+    }
+
     private fun invokeParseTimetable(html: String): Timetable {
         val field = LmsApi::class.java.getDeclaredField("timetableService")
         field.isAccessible = true

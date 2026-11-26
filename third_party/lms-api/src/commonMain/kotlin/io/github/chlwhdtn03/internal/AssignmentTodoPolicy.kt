@@ -53,5 +53,7 @@ internal fun Submission.toAssignmentTodo(detail: AssignmentDetail, now: Instant)
         due_at = due?.toString().orEmpty(),
         lock_at = detail.lock_at.orEmpty(),
         submission_deadline = end.toString(),
+        points_possible = detail.points_possible,
+        submission_types = detail.submission_types,
     )
 }

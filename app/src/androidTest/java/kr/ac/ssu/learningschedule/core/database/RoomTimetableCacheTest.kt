@@ -117,6 +117,30 @@ class RoomTimetableCacheTest {
         assertNull(cache.read(noCache)!!.succeededAt)
     }
 
+    @Test fun everyFailureCodePersistsAndRestoresWithoutErasingSuccessfulData() = runBlocking {
+        cache.replace(a, snapshot(), time, time)
+        val identity = cache.read(a)!!.snapshot!!.storageIdentity
+        for ((index, failure) in TimetableFailure.entries.withIndex()) {
+            val attempt = time.plusSeconds(index.toLong() + 1)
+            cache.failure(a, attempt, failure)
+            val restored = RoomTimetableCache(database, SubjectStorageCoordinator(database)).read(a)!!
+            assertEquals(failure, restored.failure)
+            assertEquals(SyncAttemptResult.FAILED, restored.result)
+            assertEquals(time, restored.succeededAt)
+            assertEquals(attempt, restored.attemptedAt)
+            assertEquals(identity, restored.snapshot!!.storageIdentity)
+            assertEquals(4, restored.snapshot.observations.size)
+            assertEquals(failure.name, database.syncMetadataDao().read(a.key)!!.failureCode)
+
+            val emptyScope = a.copy(lmsTermId = 100 + index)
+            cache.failure(emptyScope, attempt, failure)
+            val withoutSnapshot = cache.read(emptyScope)!!
+            assertEquals(failure, withoutSnapshot.failure)
+            assertNull(withoutSnapshot.snapshot)
+            assertNull(withoutSnapshot.succeededAt)
+        }
+    }
+
     @Test fun databaseFailureRollsBackDataAndSuccessMetadataTogether() = runBlocking {
         cache.replace(a, snapshot(), time, time)
         val original = database.timetableDao().read(a.key)!!

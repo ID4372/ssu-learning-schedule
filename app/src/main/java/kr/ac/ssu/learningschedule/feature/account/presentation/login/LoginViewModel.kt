@@ -9,7 +9,7 @@ import kr.ac.ssu.learningschedule.feature.account.domain.repository.AuthReposito
 import kr.ac.ssu.learningschedule.feature.account.domain.usecase.LoginUseCase
 import kr.ac.ssu.learningschedule.feature.account.domain.usecase.LogoutUseCase
 
-class LoginViewModel(repository: AuthRepository) : ViewModel() {
+class LoginViewModel(private val repository: AuthRepository) : ViewModel() {
     private val loginUseCase = LoginUseCase(repository)
     private val logoutUseCase = LogoutUseCase(repository)
     val uiState = repository.state.map(LoginUiState::from).stateIn(
@@ -19,4 +19,5 @@ class LoginViewModel(repository: AuthRepository) : ViewModel() {
     // Credentials are forwarded, never retained in ViewModel or SavedStateHandle.
     fun login(studentNumber: String, password: String) = loginUseCase(studentNumber, password)
     fun logout() = logoutUseCase()
+    fun restore() = repository.restoreSession()
 }

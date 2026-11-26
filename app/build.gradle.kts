@@ -17,9 +17,28 @@ android {
         applicationId = "kr.ac.ssu.learningschedule"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 6
+        versionName = "0.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Side-by-side device QA preserves an installed CI APK whose ephemeral debug key differs.
+    buildTypes {
+        create("qa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            matchingFallbacks += listOf("debug")
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        // Local device handoff uses the developer's persistent debug key, independently of CI QA.
+        create("deviceQa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".deviceqa"
+            versionNameSuffix = "-deviceqa"
+            matchingFallbacks += listOf("debug")
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {

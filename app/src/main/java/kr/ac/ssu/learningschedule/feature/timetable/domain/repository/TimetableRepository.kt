@@ -35,7 +35,7 @@ data class TimetableSnapshot(
     val observations: List<TimetableObservation>,
     val storageIdentity: TimetableStorageIdentity? = null
 )
-enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE }
+enum class TimetableFailure { NETWORK, EXPIRED, SERVICE, SCOPE_MISMATCH, STORAGE, PARSE, SESSION, TIMEOUT, PARSE_MISSING_HEADER, PARSE_UNSUPPORTED_HEADER, PARSE_DUPLICATE_HEADER, PARSE_HEADER_COLUMN_MISMATCH }
 enum class TimetableStatus { NOT_LOADED, NEEDS_SCOPE, LOADING, READY, EMPTY, FAILED }
 data class TimetableState(
     val context: SemesterRequestContext? = null,
@@ -44,9 +44,19 @@ data class TimetableState(
     val failure: TimetableFailure? = null,
     val succeededAt: Instant? = null,
     val attemptedAt: Instant? = null,
-    val attemptResult: SyncAttemptResult? = null
+    val attemptResult: SyncAttemptResult? = null,
+    val diagnosticCode: String? = null
 )
 interface TimetableRepository {
     val state: StateFlow<TimetableState>
     suspend fun refresh()
+}
+
+/** Only the locally generated structural counter format may reach the QA screen. */
+internal fun safeTimetableDiagnostic(value: String?): String? = value?.takeIf {
+    if (it.length > 4096) return@takeIf false
+    val base = """T\d{1,2}-H\d{1,2}-E\d{1,2}-B\d{1,2}-P\d{1,2}-I\d{1,2}-J\d{1,2}-C\d{1,2}"""
+    val selected = """-S\d{1,2}-R\d{1,2}-K\d{1,2}-W\d{1,2}-A\d{1,2}"""
+    val details = """(?:~t\d{1,2}(?:\.\d{1,2}){6}){0,40}(?:~h\d{1,2}(?:\.\d{1,2}){9}){0,64}"""
+    Regex("(?:D1-$base|D2-$base$selected|D3-$base$selected$details)").matches(it)
 }

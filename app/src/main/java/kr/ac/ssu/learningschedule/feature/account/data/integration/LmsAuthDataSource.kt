@@ -29,6 +29,8 @@ class LmsAuthDataSource(private val isNetworkAvailable: () -> Boolean, private v
         }
     }
 
+    override fun restore(completion: (kr.ac.ssu.learningschedule.core.integration.lms.SessionRestoreResult) -> Unit) = gateway.restore(completion)
+
     override fun login(studentNumber: String, password: String, completion: (AuthFailure?) -> Unit) {
         try {
             if (!isNetworkAvailable()) {

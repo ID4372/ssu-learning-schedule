@@ -18,6 +18,21 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimetableCacheConcurrencyTest {
+    @Test fun structuralDiagnosticSurvivesCacheEmissionButNotRecreationOrNextSuccess() = runTest {
+        val f = Fixture(backgroundScope); f.login()
+        val code = "D1-T1-H0-E0-B1-P7-I1-J1-C99"
+        val request = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(TimetableRemoteResult(failure = TimetableFailure.PARSE_MISSING_HEADER,
+            diagnosticCode = code)); request.join(); runCurrent()
+        assertEquals(code, f.repository.state.value.diagnosticCode)
+        val second = Fixture(backgroundScope, f.cache); second.login(); runCurrent()
+        assertEquals(TimetableFailure.PARSE_MISSING_HEADER, second.repository.state.value.failure)
+        assertNull(second.repository.state.value.diagnosticCode)
+        val retry = launch { f.repository.refresh() }; runCurrent()
+        assertNull(f.repository.state.value.diagnosticCode)
+        f.calls.last()(result()); retry.join(); runCurrent()
+        assertNull(f.repository.state.value.diagnosticCode)
+    }
     private val a = SemesterOption(11, "A", semester = Semester(2026, "2\uD559\uAE30"))
     private val b = SemesterOption(22, "B", semester = Semester(2025, "1\uD559\uAE30"))
     private fun result(empty: Boolean = false) = TimetableRemoteResult(RemoteTimetable("2026", "2\uD559\uAE30",
@@ -172,6 +187,24 @@ class TimetableCacheConcurrencyTest {
         assertEquals(TimetableStatus.READY, f.repository.state.value.status)
     }
 
+    @Test fun newRemoteFailuresKeepTheirMeaningAndPreserveTheLastSuccessfulSnapshot() = runTest {
+        val f = Fixture(backgroundScope); f.login()
+        val success = launch { f.repository.refresh() }; runCurrent()
+        f.calls.last()(result()); success.join(); runCurrent()
+        val previous = f.repository.state.value
+        for (failure in TimetableFailure.entries.filter {
+            it.name.startsWith("PARSE") || it == TimetableFailure.SESSION || it == TimetableFailure.TIMEOUT
+        }) {
+            val request = launch { f.repository.refresh() }; runCurrent()
+            f.calls.last()(TimetableRemoteResult(failure = failure)); request.join(); runCurrent()
+            assertEquals(failure, f.repository.state.value.failure)
+            assertEquals(TimetableStatus.FAILED, f.repository.state.value.status)
+            assertEquals(SyncAttemptResult.FAILED, f.repository.state.value.attemptResult)
+            assertSame(previous.snapshot, f.repository.state.value.snapshot)
+            assertEquals(previous.succeededAt, f.repository.state.value.succeededAt)
+        }
+    }
+
     private class ControlledCache : MemoryTimetableCache() {
         var failWrite = false
         var failRead = false
@@ -197,7 +230,9 @@ class TimetableCacheConcurrencyTest {
         }
         override suspend fun failure(scope: CacheScope, attemptedAt: Instant, failure: TimetableFailure) {
             if (failFailure) throw java.io.IOException()
-            super.failure(scope, attemptedAt, failure)
+            // Exercise the production wire-code boundary as well as repository ordering.
+            val code = TimetableFailureCodec.encode(failure).name
+            super.failure(scope, attemptedAt, TimetableFailureCodec.decode(code))
         }
     }
 

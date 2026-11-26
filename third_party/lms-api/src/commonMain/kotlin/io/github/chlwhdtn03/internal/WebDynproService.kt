@@ -35,9 +35,11 @@ internal data class WebDynproExternalUrls(
 internal class WebDynproService(
     private val client: HttpClient,
     private val ensureLoggedIn: () -> Unit,
+    private val prepareSession: suspend () -> Unit = {},
 ) {
     suspend fun openSession(url: String, appName: String): WebDynproContext {
         ensureLoggedIn()
+        prepareSession()
 
         var lastFailure: WebDynproSessionException? = null
         repeat(SESSION_OPEN_ATTEMPTS) {
@@ -299,6 +301,10 @@ internal class WebDynproService(
         } else {
             "$ECC_BASE_URL${context.formAction}"
         }
+        val destination = Url(actionUrl)
+        require(destination.protocol == URLProtocol.HTTPS && destination.host == "ecc.ssu.ac.kr" && destination.port == 8443) {
+            "Web Dynpro 요청 주소가 올바르지 않습니다."
+        }
         val response = client.submitForm(
             url = actionUrl,
             formParameters = parameters {
@@ -339,24 +345,13 @@ internal class WebDynproService(
         )
     }
 
-    private fun parseSecureId(html: String): String {
-        return Regex(
-            """name="sap-wd-secure-id"\s+value="([^"]+)"""",
-            RegexOption.IGNORE_CASE,
-        ).find(html)?.groupValues?.get(1).orEmpty()
-    }
+    private fun parseSecureId(html: String): String =
+        htmlTags(html, "input").firstOrNull { it.htmlAttribute("name") == "sap-wd-secure-id" }
+            ?.htmlAttribute("value").orEmpty()
 
-    private fun parseFormAction(html: String): String {
-        return Regex(
-            """<form\s+[^>]*id="sap\.client\.SsrClient\.form"[^>]*action="([^"]+)"""",
-            RegexOption.IGNORE_CASE,
-        ).find(html)
-            ?.groupValues
-            ?.get(1)
-            ?.decodeHtmlEntities()
-            ?.decodeHtmlEntities()
-            .orEmpty()
-    }
+    private fun parseFormAction(html: String): String =
+        htmlTags(html, "form").firstOrNull { it.htmlAttribute("id") == "sap.client.SsrClient.form" }
+            ?.htmlAttribute("action").orEmpty()
 
     private fun validateResponse(html: String, appName: String) {
         val title = Regex(
@@ -507,4 +502,4 @@ private fun decodeEntityToken(token: String): String? {
     }
 }
 
-private class WebDynproSessionException(message: String) : IllegalStateException(message)
+internal class WebDynproSessionException(message: String) : IllegalStateException(message)

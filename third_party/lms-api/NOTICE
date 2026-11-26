@@ -31,3 +31,43 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
        launching background work, including explicit-identifier callers.
      - Add offline JVM unit tests under src/androidUnitTest and wire those
        tests into the automatic quality gate.
+
+  Additional local runtime modifications (2026-11-26):
+  - LmsApi.kt: bounded requests, opaque session snapshots, verified restore,
+    deferred u-SAINT preparation and learning-list entry point.
+  - data/Lms/AssignmentDetail.kt, data/Lms/TodoList.kt and
+    internal/AssignmentTodoPolicy.kt: retain points and submission metadata.
+  - internal/LmsAuthService.kt: lazy portal preparation, HTTP identity
+    status validation and redacted session printing.
+  - internal/TodoService.kt: bounded learning-list reads without unused
+    notice/group requests; existing public query methods retained.
+  - internal/TimetableService.kt, internal/WebDynproService.kt: robust HTML
+    controls/attributes and school HTTPS form-action validation.
+  - New internal helpers: BoundedRequests.kt, HtmlControls.kt,
+    StoredLmsSession.kt. Offline synthetic regressions added.
+  - Patch: docs/verification/patches/lms-api-runtime-session-learning.patch.
+
+  Presentation-corner follow-up (2026-11-26): internal/TimetableService.kt
+  verifies complete header/body agreement before excluding an empty corner.
+  Ambiguous layouts remain failures; synthetic alignment regressions added.
+
+  Partial-response follow-up (2026-11-26): internal/TimetableService.kt
+  retains headers only for an exactly identified table/body update, keeps
+  new rows exclusively and rejects missing-header focus-only responses.
+  Parse diagnostics contain bounded structural counts only.
+
+  Header-ownership follow-up (2026-11-26): new internal/TimetableHtml.kt
+  preserves table/row/cell ownership; TimetableService.kt selects the
+  timetable's own SAP content body and header row, excludes nested layout
+  rows, reads caption text instead of header tooltips and rejects ambiguous
+  tables or duplicate column identities. D2 diagnostics add bounded counts.
+
+  Detailed-diagnostic follow-up (2026-11-26): complete new timetable
+  responses no longer depend on selecting the initial placeholder page.
+  D3 diagnostics expose only bounded numeric structural categories; no
+  source text, account values, DOM IDs, HTML or response hashes are included.
+
+  Optional-end-tag follow-up (2026-11-26): internal/TimetableHtml.kt
+  recognizes permitted HTML cell/row/section endings while keeping table
+  end tags mandatory and nested-table scope boundaries intact. A source
+  body with omitted tbody ends previously marked all 20 tables invalid.

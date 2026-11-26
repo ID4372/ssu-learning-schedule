@@ -11,12 +11,53 @@ import kr.ac.ssu.learningschedule.core.domain.model.Semester
 import kr.ac.ssu.learningschedule.core.integration.lms.LmsGateway
 import kr.ac.ssu.learningschedule.feature.timetable.data.remote.*
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableFailure
+import kr.ac.ssu.learningschedule.feature.timetable.data.cache.TimetableFailureCodec
 import org.junit.Assert.*
 import org.junit.Test
 
 class TimetableRemoteDataSourceTest {
     private val gateway = RecordingGateway()
     private val source = LmsTimetableRemoteDataSource(gateway) { true }
+    @Test fun diagnosticsAcceptOnlyBoundedStructuralCountersAndNeverResponseText() {
+        val code = "D1-T1-H0-E0-B1-P7-I1-J1-C99"
+        val result = source.fromApi(LmsTimetableResult(success = false,
+            errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$code"))
+        assertEquals(TimetableFailure.PARSE_MISSING_HEADER, result.failure)
+        assertEquals(code, result.diagnosticCode)
+        val v2 = "D2-T20-H8-E1-B21-P0-I1-J0-C1-S7-R1-K0-W6-A0"
+        assertEquals(v2, source.fromApi(LmsTimetableResult(success = false,
+            errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$v2")).diagnosticCode)
+        val v3 = v2.replace("D2-", "D3-") + "~t0.99.0.1.0.2.1~h0.0.1.0.98.2.2.2.0.1"
+        assertEquals(v3, source.fromApi(LmsTimetableResult(success = false,
+            errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$v3")).diagnosticCode)
+        for (bad in listOf("<html>PRIVATE_COURSE</html>", "$code\nPRIVATE", "$code|PRIVATE",
+            "D1-T100-H0-E0-B1-P7-I1-J1-C99", "cookie=PRIVATE", "", "$v2-PRIVATE", v2.replace("-W6", "-W100"),
+            "$v3~PRIVATE", v3.replace("~t0.", "~t100."), v3.replace("~h0.", "~h-1."),
+            v2.replace("D2-", "D3-") + "~t0.99.0.1.0.2.1".repeat(41),
+            v2.replace("D2-", "D3-") + "~h0.0.1.0.98.2.2.2.0.1".repeat(65), "x".repeat(4097))) {
+            val rejected = source.fromApi(LmsTimetableResult(success = false,
+                errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$bad"))
+            assertEquals(TimetableFailure.PARSE_MISSING_HEADER, rejected.failure)
+            assertNull(rejected.diagnosticCode)
+            assertFalse(rejected.toString().contains("PRIVATE"))
+        }
+    }
+    @Test fun fixedParserReasonsReachPersistenceWithoutResponseTextOrStorageErrors() {
+        val cases = mapOf(
+            "TIMETABLE_PARSE_MISSING_HEADER" to TimetableFailure.PARSE_MISSING_HEADER,
+            "TIMETABLE_PARSE_UNSUPPORTED_HEADER" to TimetableFailure.PARSE_UNSUPPORTED_HEADER,
+            "TIMETABLE_PARSE_DUPLICATE_HEADER" to TimetableFailure.PARSE_DUPLICATE_HEADER,
+            "TIMETABLE_PARSE_HEADER_COLUMN_MISMATCH" to TimetableFailure.PARSE_HEADER_COLUMN_MISMATCH
+        )
+        for ((code, expected) in cases) {
+            val result = source.fromApi(LmsTimetableResult(success = false, errorMessage = code))
+            assertNull(result.timetable)
+            assertEquals(expected, result.failure)
+            val stored = TimetableFailureCodec.encode(requireNotNull(result.failure)).name
+            assertEquals(expected, TimetableFailureCodec.decode(stored))
+        }
+        assertEquals(TimetableFailure.PARSE, source.failure("TIMETABLE_PARSE_FUTURE_CODE"))
+    }
     @Test fun allFourSemesterCodesAndExactYearReachExplicitApiOverload() {
         for (term in ApiSemester.entries) {
             source.fetch(Semester(2024, term.nameKor), { true }) {}

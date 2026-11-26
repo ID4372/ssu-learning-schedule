@@ -592,7 +592,7 @@ private fun DeadlineInfoSection(
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
-                    val method = entry.submissionMethod?.takeIf { it.isNotBlank() }
+                    val method = formatSubmissionMethod(entry.submissionMethod)
                     Text(
                         text = method ?: "정보 없음",
                         color = if (method != null) palette.textPrimary else palette.textSecondary,

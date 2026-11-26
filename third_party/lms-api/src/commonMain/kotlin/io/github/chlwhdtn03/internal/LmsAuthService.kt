@@ -16,7 +16,9 @@ import kotlin.time.ExperimentalTime
 internal data class AuthenticatedLmsSession(
     val userId: String,
     val bearerToken: String,
-)
+) {
+    override fun toString() = "AuthenticatedLmsSession(redacted)"
+}
 
 /**
  * LMS 로그인과 로그인 사용자·세션 조회를 담당합니다.
@@ -104,12 +106,7 @@ internal class LmsAuthService(
                 append(HttpHeaders.Referrer, redirectUrl)
             }
         }
-        client.get(saintUrl("/webSSO/sso.jsp")) {
-            headers {
-                append(HttpHeaders.UserAgent, USER_AGENT)
-                append(HttpHeaders.Accept, HTML_ACCEPT)
-            }
-        }
+
 
         val loginInfo = getLoginInfo(id)
         if (loginInfo.user_login != id) {
@@ -117,6 +114,16 @@ internal class LmsAuthService(
         }
 
         return AuthenticatedLmsSession(userId = id, bearerToken = bearerToken)
+    }
+
+    /** Private u-SAINT data is initialized only when a private portal read is requested. */
+    suspend fun prepareSaintSession() {
+        client.get(saintUrl("/webSSO/sso.jsp")) {
+            headers {
+                append(HttpHeaders.UserAgent, USER_AGENT)
+                append(HttpHeaders.Accept, HTML_ACCEPT)
+            }
+        }
     }
 
     suspend fun getTerms(userId: String, bearerToken: String): List<Term> {
@@ -146,7 +153,12 @@ internal class LmsAuthService(
     }
 
     suspend fun getLoginInfo(userId: String): Info {
-        return client.get(lmsUrl("/api/v1/users/$userId")).body()
+        val response = client.get(lmsUrl("/api/v1/users/$userId"))
+        if (response.status.value == 429 || response.status.value in 500..599) {
+            throw kotlinx.io.IOException("LMS verification temporarily unavailable")
+        }
+        check(response.status == HttpStatusCode.OK) { "LMS verification rejected" }
+        return response.body()
     }
 
     suspend fun getSession(): LmsSessionResponse {

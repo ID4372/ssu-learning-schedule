@@ -5,6 +5,7 @@ import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthState
 
 interface AuthRepository {
     val state: StateFlow<AuthState>
+    fun restoreSession() {}
     fun login(studentNumber: String, password: String)
     /** Invalidates app access synchronously; library cleanup may complete later. */
     fun logout()
