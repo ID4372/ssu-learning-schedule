@@ -84,7 +84,7 @@ class LearningNavigationUiTest {
         "합성 과목", false, listOf(RemoteLearningItem("assignment", 1, null, null, title, null,
             LearningDeadlines("2026-11-30T00:00:00Z", null, null, null, null))))))
     private fun click(text: String, scroll: Boolean = false) {
-        val node = compose.onNode(hasText(text) and hasClickAction())
+        val node = compose.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction())
         if (scroll) node.performScrollTo()
         node.performClick(); compose.waitForIdle()
     }
