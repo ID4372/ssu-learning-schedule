@@ -55,3 +55,9 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
   retains headers only for an exactly identified table/body update, keeps
   new rows exclusively and rejects missing-header focus-only responses.
   Parse diagnostics contain bounded structural counts only.
+
+  Header-ownership follow-up (2026-11-26): new internal/TimetableHtml.kt
+  preserves table/row/cell ownership; TimetableService.kt selects the
+  timetable's own SAP content body and header row, excludes nested layout
+  rows, reads caption text instead of header tooltips and rejects ambiguous
+  tables or duplicate column identities. D2 diagnostics add bounded counts.

@@ -74,16 +74,25 @@ internal class TimetableService(
             return parseResponse(previousHtml, responseHtml, requestedYear, requestedSemester)
         } catch (failure: TimetableParseException) {
             fun count(html: String, tag: String) = htmlTags(html, tag).count().coerceAtMost(99)
-            val previous = extractTimetableHtml(previousHtml)
+            val previous = runCatching { extractTimetableHtml(previousHtml) }.getOrDefault("")
             val tableId = htmlTags(previous, "table").firstOrNull()?.htmlAttribute("id")
             val bodyId = htmlTags(previous, "tbody").firstOrNull()?.htmlAttribute("id")
             val sameTable = htmlTags(responseHtml, "table").count { !tableId.isNullOrBlank() && it.htmlAttribute("id") == tableId }.coerceAtMost(99)
             val sameBody = htmlTags(responseHtml, "tbody").count { !bodyId.isNullOrBlank() && it.htmlAttribute("id") == bodyId }.coerceAtMost(99)
             // Fixed labels and bounded counts only: no HTML, identities, subject text or hashes.
-            val code = "D1-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
+            val selected = runCatching { selectTable(responseHtml) }.getOrNull()
+            val rows = selected?.let { runCatching { headerRows(it) }.getOrDefault(emptyList()) }.orEmpty()
+            val header = selected?.let { runCatching { headerRow(it) }.getOrNull() }
+            val headerCells = header?.cells().orEmpty()
+            val texts = headerCells.map { runCatching { headerText(it, responseHtml) }.getOrDefault("") }
+            val code = "D2-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
                 "-E${count(responseHtml, "thead")}-B${count(responseHtml, "tbody")}" +
                 "-P${count(previous, "th")}-I$sameTable-J$sameBody" +
-                "-C${failure.columnIndex.takeIf { it in 0..9 } ?: 99}"
+                "-C${failure.columnIndex.takeIf { it in 0..9 } ?: 99}" +
+                "-S${headerCells.size.coerceAtMost(99)}-R${rows.size.coerceAtMost(99)}" +
+                "-K${headerCells.mapNotNull { it.tag.htmlAttribute("cc")?.toIntOrNull() }.distinct().size.coerceAtMost(99)}" +
+                "-W${texts.count { DayOfWeek.fromKoreanName(it) != null }.coerceAtMost(99)}" +
+                "-A${texts.count { it.isBlank() }.coerceAtMost(99)}"
             throw TimetableParseException(failure.reason, failure.columnIndex, null,
                 "시간표 형식을 해석하지 못했습니다.", diagnosticCode = code)
         }
@@ -155,18 +164,14 @@ internal class TimetableService(
             )
         }
 
-        val bodyStart = tableContent.indexOf("<tbody", ignoreCase = true)
-        val body = if (bodyStart != -1) tableContent.substring(bodyStart) else tableContent
-        val rowRegex = Regex("""<tr\b[^>]*>([\s\S]*?)</tr>""", RegexOption.IGNORE_CASE)
-        val cellRegex = Regex(
-            """<td\b([^>]*)>([\s\S]*?)</td>""",
-            RegexOption.IGNORE_CASE,
-        )
+        val selected = selectTable(tableContent)
+        val header = headerRow(selected)
         val cells = mutableListOf<TimetableCell>()
 
-        for (rowMatch in rowRegex.findAll(body)) {
-            val rowCells = cellRegex.findAll(rowMatch.groupValues[1]).mapNotNull { cell ->
-                cell.groupValues[1].htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.groupValues[2] }
+        for (row in selectedRows(selected)) {
+            if (row === header || row.section()?.name == "thead") continue
+            val rowCells = row.cells().filter { it.closed }.mapNotNull { cell ->
+                cell.tag.htmlAttribute("cc")?.toIntOrNull()?.let { it to cell.content(tableContent) }
             }.toList()
             if (rowCells.isEmpty()) continue
 
@@ -211,53 +216,97 @@ internal class TimetableService(
     }
 
     private fun extractTimetableHtml(html: String): String {
-        val tables = Regex("""<table\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html).toList()
-        val monday = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html)
-            .firstOrNull { it.value.htmlAttribute("title") in listOf("월", "월요일") }
-        val target = if (monday != null) {
-            tables.lastOrNull { it.range.first < monday.range.first && it.value.htmlAttribute("ct") == "ST" }
-                ?: tables.lastOrNull { it.range.first < monday.range.first }
-        } else tables.firstOrNull { it.value.htmlAttribute("ct") == "ST" }
-        if (target != null) return html.substring(target.range.first, findTableEnd(html, target.range.first))
-        return html
+        return selectTable(html).markup(html)
+    }
+
+    private fun selectedRows(table: TimetableHtmlNode): List<TimetableHtmlNode> {
+        val rows = table.ownedRows()
+        if (rows.any { !it.closed || it.cells().any { cell -> !cell.closed } }) throw columnMismatch()
+        val id = table.tag.htmlAttribute("id")
+        val bodyRows = rows.filter {
+            val bodyId = it.section()?.tag?.htmlAttribute("id")
+            bodyId == "$TIMETABLE_CONTROL_ID-contentTBody" ||
+                (!id.isNullOrBlank() && bodyId == "$id-contentTBody")
+        }
+        return bodyRows.ifEmpty { rows }
+    }
+
+    private fun headerRows(table: TimetableHtmlNode): List<TimetableHtmlNode> = selectedRows(table).filter { row ->
+        row.cells().any { it.name == "th" } ||
+            (row.tag.htmlAttribute("rt") == "2" && row.cells().any { it.tag.htmlAttribute("subct") == "HC" })
+    }
+
+    private fun headerRow(table: TimetableHtmlNode): TimetableHtmlNode? {
+        val rows = headerRows(table)
+        val sap = rows.filter { it.tag.htmlAttribute("rt") == "2" }
+        val candidates = sap.ifEmpty { rows.filter { it.section()?.name == "thead" }.ifEmpty { rows } }
+        if (candidates.size > 1) throw columnMismatch()
+        return candidates.singleOrNull()
+    }
+
+    private fun selectTable(html: String): TimetableHtmlNode {
+        val tables = timetableHtmlTables(html).filter { it.closed }
+        val official = tables.filter { table ->
+            table.tag.htmlAttribute("id") == TIMETABLE_CONTROL_ID || table.ownedRows().any {
+                it.section()?.tag?.htmlAttribute("id") == "$TIMETABLE_CONTROL_ID-contentTBody"
+            }
+        }
+        if (official.size > 1) throw columnMismatch()
+        if (official.size == 1) return official.single()
+        val semantic = tables.filter { table -> runCatching { headerRows(table).any { row ->
+            val texts = row.cells().map { headerText(it, html) }
+            texts.any { it in TIME_HEADER_LABELS } && texts.any { DayOfWeek.fromKoreanName(it) != null }
+        } }.getOrDefault(false) }
+        if (semantic.size > 1) throw columnMismatch()
+        if (semantic.size == 1) return semantic.single()
+        val smart = tables.filter { it.tag.htmlAttribute("ct") == "ST" }
+        if (smart.size > 1) throw columnMismatch()
+        return smart.singleOrNull() ?: tables.singleOrNull() ?: throw TimetableParseException(
+            TimetableDayParseFailureReason.MISSING_HEADER, -1, null, "시간표 요일 헤더가 누락되었습니다.")
+    }
+
+    private fun columnMismatch() = TimetableParseException(
+        TimetableDayParseFailureReason.HEADER_COLUMN_MISMATCH, -1, null, "시간표 열 구조가 명확하지 않습니다.")
+
+    private fun headerText(cell: TimetableHtmlNode, html: String): String {
+        val content = cell.content(html)
+        val caption = Regex("""<span\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(content)
+            .firstOrNull { it.value.htmlAttribute("ct") == "CP" }
+        val captionData = caption?.value?.htmlAttribute("lsdata")?.let {
+            Regex("""(?:^|[,\{])\s*1\s*:\s*'((?:\\.|[^'])*)'""").find(it)?.groupValues?.get(1)
+        }?.let { text -> Regex("""\\u([0-9a-fA-F]{4})""").replace(text) { it.groupValues[1].toInt(16).toChar().toString() } }
+        val captionText = caption?.let { opening ->
+            var depth = 1
+            var close = -1
+            for (span in Regex("""</?span\b(?:"[^"]*"|'[^']*'|[^'">])*>""", RegexOption.IGNORE_CASE)
+                .findAll(content, opening.range.last + 1)) {
+                depth += if (span.value.startsWith("</")) -1 else 1
+                if (depth == 0) { close = span.range.first; break }
+            }
+            if (close >= 0) content.substring(opening.range.last + 1, close).stripHtmlTags() else null
+        }
+        val visible = content.stripHtmlTags().trim()
+        val title = cell.tag.htmlAttribute("title")?.trim().orEmpty()
+        val text = captionData?.decodeHtmlEntities()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: captionText?.trim()?.takeIf { it.isNotEmpty() } ?: visible.takeIf { it.isNotEmpty() } ?: title
+        // Recognized but contradictory labels must not silently change a weekday.
+        if (DayOfWeek.fromKoreanName(title) != null && DayOfWeek.fromKoreanName(text) != null &&
+            DayOfWeek.fromKoreanName(title) != DayOfWeek.fromKoreanName(text)) throw columnMismatch()
+        if (DayOfWeek.fromKoreanName(captionText.orEmpty()) != null && DayOfWeek.fromKoreanName(text) != null &&
+            DayOfWeek.fromKoreanName(captionText.orEmpty()) != DayOfWeek.fromKoreanName(text)) throw columnMismatch()
+        return text
     }
 
     private fun extractHeadersByColumn(tableContent: String): Map<Int, String> {
-        val theadMatch = Regex("""<thead\b[^>]*>([\s\S]*?)</thead>""", RegexOption.IGNORE_CASE)
-            .find(tableContent)
-        val headerScope = theadMatch?.groupValues?.get(1)
-            ?: Regex("""<tr\b[^>]*>(?:(?!</tr)[\s\S])*?<th\b[\s\S]*?</tr>""", RegexOption.IGNORE_CASE)
-                .find(tableContent)?.value
-            ?: return emptyMap()
-
-        val headerPattern = Regex("""<th\b[^>]*>""", RegexOption.IGNORE_CASE)
-        val dataPattern = Regex("""7:'([^']+)'""")
-        val textPattern = Regex(
-            """<span[^>]*ct="CP"[^>]*>([^<]+)</span>""",
-            RegexOption.IGNORE_CASE,
-        )
-
-        val headers = headerPattern.findAll(headerScope).map { match ->
-            val headerTag = match.value
-
-            val titleValue = headerTag.htmlAttribute("title")?.trim()
-            val headerText = if (!titleValue.isNullOrEmpty()) {
-                titleValue
-            } else {
-                val start = match.range.first
-                val closeTag = headerScope.indexOf("</th>", start, ignoreCase = true)
-                val nextHeader = headerScope.indexOf("<th", match.range.last + 1, ignoreCase = true)
-                val end = listOf(closeTag, nextHeader).filter { it != -1 }.minOrNull() ?: headerScope.length
-                val fullContent = headerScope.substring(start, end)
-                dataPattern.find(fullContent)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
-                    ?: textPattern.find(fullContent)?.groupValues?.get(1)?.decodeHtmlEntities()?.trim()
-                    ?: fullContent.substringAfter(">", "").stripHtmlTags()
-            }
-            HeaderCell(headerTag.htmlAttribute("cc"), headerText)
-        }.toList()
+        val row = headerRow(selectTable(tableContent)) ?: return emptyMap()
+        val headers = row.cells().map { HeaderCell(it.tag.htmlAttribute("cc"), headerText(it, tableContent)) }
         val aligned = if (hasVerifiedCornerHeader(headers, tableContent)) headers.drop(1) else headers
         val result = linkedMapOf<Int, String>()
-        aligned.forEachIndexed { index, header -> result[header.column?.toIntOrNull() ?: index] = header.text }
+        aligned.forEachIndexed { index, header ->
+            val column = header.column?.toIntOrNull() ?: index
+            if (result.containsKey(column)) throw columnMismatch()
+            result[column] = header.text
+        }
         return result
     }
 
@@ -352,6 +401,7 @@ internal class TimetableService(
         const val APP_NAME = "ZCMW2102"
         const val ECC_BASE_URL = "https://ecc.ssu.ac.kr:8443"
         const val TIMETABLE_URL = "$ECC_BASE_URL/sap/bc/webdynpro/SAP/$APP_NAME"
+        const val TIMETABLE_CONTROL_ID = "ZCMW2102.ID_0001:VIW_MAIN.TABLE"
         const val DEFAULT_YEAR_CONTROL_ID =
             "ZCMW_PERIOD_RE.ID_0DC742680F42DA9747594D1AE51A0C69:VIW_MAIN.PERYR"
         const val DEFAULT_SEMESTER_CONTROL_ID =

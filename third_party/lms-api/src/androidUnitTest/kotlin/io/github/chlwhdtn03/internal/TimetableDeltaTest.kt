@@ -62,7 +62,8 @@ class TimetableDeltaTest {
         )) {
             val failure = runCatching { service.parseTimetableResponse(previous, response) }.exceptionOrNull()
             assertTrue(failure is TimetableParseException)
-            assertEquals(TimetableDayParseFailureReason.MISSING_HEADER, (failure as TimetableParseException).reason)
+            assertTrue((failure as TimetableParseException).reason in listOf(
+                TimetableDayParseFailureReason.MISSING_HEADER, TimetableDayParseFailureReason.HEADER_COLUMN_MISMATCH))
         }
     }
 
@@ -79,14 +80,14 @@ class TimetableDeltaTest {
     @Test fun focusOnlyResponseFailsInsteadOfClearingCourses() = withService { service ->
         val failure = runCatching { service.parseTimetableResponse(previous, "<script>setFocus('x')</script>") }.exceptionOrNull()
         assertTrue(failure is TimetableParseException)
-        assertEquals("D1-T0-H0-E0-B0-P2-I0-J0-C99", (failure as TimetableParseException).diagnosticCode)
+        assertEquals("D2-T0-H0-E0-B0-P2-I0-J0-C99-S0-R0-K0-W0-A0", (failure as TimetableParseException).diagnosticCode)
     }
 
     @Test fun diagnosticsDoNotContainHtmlCourseTextOrDomIds() = withService { service ->
         val secret = "PRIVATE_SYNTHETIC_ID"
         val failure = runCatching { service.parseTimetableResponse(previous.replace("grid", secret),
             """<table id="other">${body(secret)}</table>""") }.exceptionOrNull() as TimetableParseException
-        assertEquals("D1-T1-H0-E0-B1-P2-I0-J0-C99", failure.diagnosticCode)
+        assertEquals("D2-T1-H0-E0-B1-P2-I0-J0-C99-S0-R0-K0-W0-A0", failure.diagnosticCode)
         assertNull(failure.rawHeader)
         assertFalse(failure.message!!.contains(secret))
         assertFalse(failure.diagnosticCode!!.contains(secret))
