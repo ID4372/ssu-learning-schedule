@@ -166,7 +166,7 @@ class TimetableV3UiTest {
         compose.onNodeWithText("매주 반복 · 목요일").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("13:30–15:00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("강의실: 정보 없음").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("주소 미등록").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("강좌 선택 필요").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("LMS 강좌 바로가기").performScrollTo().assertIsNotEnabled()
     }
 
