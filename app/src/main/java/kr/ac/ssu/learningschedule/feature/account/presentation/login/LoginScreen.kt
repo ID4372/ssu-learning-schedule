@@ -66,6 +66,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kr.ac.ssu.learningschedule.app.theme.SsuScheduleTheme
+import kr.ac.ssu.learningschedule.core.ui.design.SsuWordmarkVector
 
 private const val SSU_WORDMARK_ASPECT_RATIO = 179.2f / 75.7f
 private val ControlCornerShape = RoundedCornerShape(12.dp)
