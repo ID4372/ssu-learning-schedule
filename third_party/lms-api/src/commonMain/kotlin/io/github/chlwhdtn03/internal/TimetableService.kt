@@ -85,14 +85,14 @@ internal class TimetableService(
             val header = selected?.let { runCatching { headerRow(it) }.getOrNull() }
             val headerCells = header?.cells().orEmpty()
             val texts = headerCells.map { runCatching { headerText(it, responseHtml) }.getOrDefault("") }
-            val code = "D2-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
+            val code = "D3-T${count(responseHtml, "table")}-H${count(responseHtml, "th")}" +
                 "-E${count(responseHtml, "thead")}-B${count(responseHtml, "tbody")}" +
                 "-P${count(previous, "th")}-I$sameTable-J$sameBody" +
                 "-C${failure.columnIndex.takeIf { it in 0..9 } ?: 99}" +
                 "-S${headerCells.size.coerceAtMost(99)}-R${rows.size.coerceAtMost(99)}" +
                 "-K${headerCells.mapNotNull { it.tag.htmlAttribute("cc")?.toIntOrNull() }.distinct().size.coerceAtMost(99)}" +
                 "-W${texts.count { DayOfWeek.fromKoreanName(it) != null }.coerceAtMost(99)}" +
-                "-A${texts.count { it.isBlank() }.coerceAtMost(99)}"
+                "-A${texts.count { it.isBlank() }.coerceAtMost(99)}" + structuralDiagnostic(responseHtml)
             throw TimetableParseException(failure.reason, failure.columnIndex, null,
                 "시간표 형식을 해석하지 못했습니다.", diagnosticCode = code)
         }
@@ -100,7 +100,11 @@ internal class TimetableService(
 
     private fun parseResponse(previousHtml: String, responseHtml: String,
         requestedYear: String?, requestedSemester: Semester?): Timetable {
-        val previous = extractTimetableHtml(previousHtml)
+        // A complete fresh response must not depend on a placeholder/ambiguous initial page.
+        val currentFailure = try { return parseTimetable(responseHtml) }
+            catch (failure: TimetableParseException) { failure }
+        val previous = try { extractTimetableHtml(previousHtml) }
+            catch (_: TimetableParseException) { throw currentFailure }
         fun parseMerged(html: String): Timetable {
             val parsed = parseTimetable(html)
             val oldYear = selectedControlValue(previousHtml, "학년도")
@@ -267,6 +271,46 @@ internal class TimetableService(
 
     private fun columnMismatch() = TimetableParseException(
         TimetableDayParseFailureReason.HEADER_COLUMN_MISMATCH, -1, null, "시간표 열 구조가 명확하지 않습니다.")
+
+    /** Fixed numeric categories only. Do not append source values, IDs, text, hashes or HTML. */
+    private fun structuralDiagnostic(html: String): String {
+        val tables = timetableHtmlTables(html).take(40)
+        fun label(text: String): Int = when {
+            text.isBlank() -> 0
+            text.trim() in TIME_HEADER_LABELS -> 1
+            DayOfWeek.fromKoreanName(text) != null -> DayOfWeek.fromKoreanName(text)!!.ordinal + 2
+            else -> 9
+        }
+        val tableCodes = tables.mapIndexed { index, table ->
+            var parent = table.parent
+            while (parent != null && parent.name != "table") parent = parent.parent
+            val parentIndex = tables.indexOf(parent).takeIf { it >= 0 } ?: 99
+            val rows = table.ownedRows()
+            val heads = rows.flatMap { it.cells() }.count { it.name == "th" || it.tag.htmlAttribute("subct") == "HC" }
+            val official = table.tag.htmlAttribute("id") == TIMETABLE_CONTROL_ID || rows.any {
+                it.section()?.tag?.htmlAttribute("id") == "$TIMETABLE_CONTROL_ID-contentTBody"
+            }
+            "~t$index.$parentIndex.${if (table.closed) 1 else 0}." +
+                "${if (table.tag.htmlAttribute("ct") == "ST") 1 else 0}.${if (official) 1 else 0}." +
+                "${rows.size.coerceAtMost(99)}.${heads.coerceAtMost(99)}"
+        }.joinToString("")
+        val headerCodes = mutableListOf<String>()
+        tables.forEachIndexed { tableIndex, table -> table.ownedRows().forEachIndexed { rowIndex, row ->
+            row.cells().filter { it.name == "th" || it.tag.htmlAttribute("subct") == "HC" }.forEach { cell ->
+                if (headerCodes.size < 64) {
+                    val section = when (row.section()?.name) { "thead" -> 1; "tbody" -> 2; else -> 0 }
+                    val rt = when (row.tag.htmlAttribute("rt")) { null -> 0; "1" -> 1; "2" -> 2; else -> 9 }
+                    val cc = cell.tag.htmlAttribute("cc")?.let { it.toIntOrNull()?.takeIf { n -> n in 0..9 } ?: 99 } ?: 98
+                    val parsedLabel = runCatching { label(headerText(cell, html)) }.getOrDefault(10)
+                    val visibleLabel = label(cell.content(html).stripHtmlTags())
+                    val titleLabel = label(cell.tag.htmlAttribute("title").orEmpty())
+                    val cp = if (htmlTags(cell.content(html), "span").any { it.htmlAttribute("ct") == "CP" }) 1 else 0
+                    headerCodes += "~h$tableIndex.${rowIndex.coerceAtMost(99)}.$section.$rt.$cc.$parsedLabel.$visibleLabel.$titleLabel.$cp.${if (cell.closed) 1 else 0}"
+                }
+            }
+        } }
+        return tableCodes + headerCodes.joinToString("")
+    }
 
     private fun headerText(cell: TimetableHtmlNode, html: String): String {
         val content = cell.content(html)

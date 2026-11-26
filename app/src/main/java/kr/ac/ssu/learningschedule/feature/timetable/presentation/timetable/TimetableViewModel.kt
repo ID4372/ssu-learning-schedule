@@ -27,7 +27,8 @@ data class TimetableUiState(
     val entries: List<TimetableEntry> = emptyList(),
     val detailToken: String? = null,
     val detail: TimetableEntry? = null,
-    val hasSnapshot: Boolean = false
+    val hasSnapshot: Boolean = false,
+    val diagnosticReport: String? = null
 )
 class TimetableViewModel(
     private val repository: TimetableRepository,
@@ -65,12 +66,12 @@ class TimetableViewModel(
             val diagnostic = current.diagnosticCode?.takeIf { kr.ac.ssu.learningschedule.BuildConfig.DEBUG &&
                 current.failure?.name?.startsWith("PARSE") == true }
                 ?.let { safeTimetableDiagnostic(it) }
-            TimetableUiState(selection, rows, message + (diagnostic?.let { "\n진단 코드: $it" } ?: ""),
+            TimetableUiState(selection, rows, message + (diagnostic?.let { "\n진단 코드: ${it.substringBefore('~')}" } ?: ""),
                 selection.selected?.semester?.let { "${it.academicYear}학년도 ${it.term}" },
                 current.succeededAt?.toString(), current.status == TimetableStatus.LOADING,
                 entries, selected?.token, selected?.let {
                     resolveTimetableEntry(it.key, result, selection, authentication.session)
-                }, current.snapshot != null)
+                }, current.snapshot != null, diagnosticReport = diagnostic)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, TimetableUiState())
 

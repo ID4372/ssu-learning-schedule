@@ -27,8 +27,14 @@ class TimetableRemoteDataSourceTest {
         val v2 = "D2-T20-H8-E1-B21-P0-I1-J0-C1-S7-R1-K0-W6-A0"
         assertEquals(v2, source.fromApi(LmsTimetableResult(success = false,
             errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$v2")).diagnosticCode)
+        val v3 = v2.replace("D2-", "D3-") + "~t0.99.0.1.0.2.1~h0.0.1.0.98.2.2.2.0.1"
+        assertEquals(v3, source.fromApi(LmsTimetableResult(success = false,
+            errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$v3")).diagnosticCode)
         for (bad in listOf("<html>PRIVATE_COURSE</html>", "$code\nPRIVATE", "$code|PRIVATE",
-            "D1-T100-H0-E0-B1-P7-I1-J1-C99", "cookie=PRIVATE", "", "$v2-PRIVATE", v2.replace("-W6", "-W100"))) {
+            "D1-T100-H0-E0-B1-P7-I1-J1-C99", "cookie=PRIVATE", "", "$v2-PRIVATE", v2.replace("-W6", "-W100"),
+            "$v3~PRIVATE", v3.replace("~t0.", "~t100."), v3.replace("~h0.", "~h-1."),
+            v2.replace("D2-", "D3-") + "~t0.99.0.1.0.2.1".repeat(41),
+            v2.replace("D2-", "D3-") + "~h0.0.1.0.98.2.2.2.0.1".repeat(65), "x".repeat(4097))) {
             val rejected = source.fromApi(LmsTimetableResult(success = false,
                 errorMessage = "TIMETABLE_PARSE_MISSING_HEADER|$bad"))
             assertEquals(TimetableFailure.PARSE_MISSING_HEADER, rejected.failure)

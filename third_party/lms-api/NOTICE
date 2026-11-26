@@ -61,3 +61,8 @@ Notice of Modifications (per Apache License 2.0, Section 4(b)):
   timetable's own SAP content body and header row, excludes nested layout
   rows, reads caption text instead of header tooltips and rejects ambiguous
   tables or duplicate column identities. D2 diagnostics add bounded counts.
+
+  Detailed-diagnostic follow-up (2026-11-26): complete new timetable
+  responses no longer depend on selecting the initial placeholder page.
+  D3 diagnostics expose only bounded numeric structural categories; no
+  source text, account values, DOM IDs, HTML or response hashes are included.

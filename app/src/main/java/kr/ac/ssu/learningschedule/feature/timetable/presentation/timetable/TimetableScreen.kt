@@ -35,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,6 +51,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kr.ac.ssu.learningschedule.core.ui.PreparationContent
 import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterSelectionState
+import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.safeTimetableDiagnostic
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.TIMETABLE_ZONE
 
 @Composable
@@ -222,6 +225,22 @@ internal fun TimetableContent(
                         }
                     }
                 }
+            }
+
+            // QA diagnostics are a strict numeric format; copying requires an explicit tap.
+            val diagnosticReport = state.diagnosticReport?.takeIf { kr.ac.ssu.learningschedule.BuildConfig.DEBUG }
+                ?.let { safeTimetableDiagnostic(it) }
+            if (isFailureMessage && diagnosticReport != null) {
+                val clipboard = LocalClipboardManager.current
+                var copied by remember(diagnosticReport) { mutableStateOf(false) }
+                OutlinedButton(onClick = {
+                    clipboard.setText(AnnotatedString(diagnosticReport))
+                    copied = true
+                }) {
+                    Text(if (copied) "진단 정보 복사됨" else "진단 정보 복사")
+                }
+                Text("표 구조 정보만 복사합니다. 과목명·계정 정보는 포함하지 않습니다.",
+                    color = palette.textSecondary, fontSize = 11.sp)
             }
 
             // Normal empty state card (distinct from failure or not-loaded)

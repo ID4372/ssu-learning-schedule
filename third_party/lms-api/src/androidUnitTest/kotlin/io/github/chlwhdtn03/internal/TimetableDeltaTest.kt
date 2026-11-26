@@ -80,16 +80,54 @@ class TimetableDeltaTest {
     @Test fun focusOnlyResponseFailsInsteadOfClearingCourses() = withService { service ->
         val failure = runCatching { service.parseTimetableResponse(previous, "<script>setFocus('x')</script>") }.exceptionOrNull()
         assertTrue(failure is TimetableParseException)
-        assertEquals("D2-T0-H0-E0-B0-P2-I0-J0-C99-S0-R0-K0-W0-A0", (failure as TimetableParseException).diagnosticCode)
+        assertEquals("D3-T0-H0-E0-B0-P2-I0-J0-C99-S0-R0-K0-W0-A0", (failure as TimetableParseException).diagnosticCode?.substringBefore('~'))
     }
 
     @Test fun diagnosticsDoNotContainHtmlCourseTextOrDomIds() = withService { service ->
         val secret = "PRIVATE_SYNTHETIC_ID"
         val failure = runCatching { service.parseTimetableResponse(previous.replace("grid", secret),
             """<table id="other">${body(secret)}</table>""") }.exceptionOrNull() as TimetableParseException
-        assertEquals("D2-T1-H0-E0-B1-P2-I0-J0-C99-S0-R0-K0-W0-A0", failure.diagnosticCode)
+        assertEquals("D3-T1-H0-E0-B1-P2-I0-J0-C99-S0-R0-K0-W0-A0", failure.diagnosticCode?.substringBefore('~'))
         assertNull(failure.rawHeader)
         assertFalse(failure.message!!.contains(secret))
         assertFalse(failure.diagnosticCode!!.contains(secret))
+    }
+
+    @Test fun completeFreshResponseIsIndependentOfAmbiguousInitialPlaceholder() = withService { service ->
+        val placeholder = """<table ct="ST"><tbody><tr><td>Loading</td></tr></tbody></table>""".repeat(2)
+        val table = service.parseTimetableResponse(placeholder, previous.replace("Old synthetic class", "Fresh synthetic class"))
+        assertEquals("Fresh synthetic class", table.items.single().subject)
+        assertEquals(DayOfWeek.FRIDAY, table.items.single().dayOfWeek)
+        assertEquals("2026학년도", table.year)
+        assertEquals("2학기", table.semester)
+    }
+
+    @Test fun diagnosticIncludesUnclosedStructureAndKnownLabelsWithoutPrivateValues() = withService { service ->
+        val secret = "PRIVATE_SYNTHETIC_ACCOUNT_COURSE_ID"
+        val response = """<table ct="ST" id="$secret"><thead><tr><th title="월요일">월요일</th></tr></thead>
+            <tbody><tr><td cc="1">$secret"""
+        val failure = runCatching { service.parseTimetableResponse(previous, response) }.exceptionOrNull() as TimetableParseException
+        val report = requireNotNull(failure.diagnosticCode)
+        assertTrue(report.contains("~t0.99.0.1.0.2.1"))
+        assertTrue(report.contains("~h0.0.1.0.98.2.2.2.0.1"))
+        assertFalse(report.contains(secret))
+        assertFalse(report.contains("월요일"))
+        assertFalse(report.contains("<"))
+        assertFalse(report.contains("id="))
+        assertNull(failure.rawHeader)
+    }
+
+    @Test fun diagnosticDetailsAreBoundedAcrossLargeAmbiguousPages() = withService { service ->
+        val secret = "PRIVATE_SYNTHETIC_COURSE"
+        val response = (1..80).joinToString("") {
+            """<table ct="ST" id="$secret$it"><thead><tr><th>시간</th><th>월</th></tr></thead>${body(secret)}</table>"""
+        }
+        val failure = runCatching { service.parseTimetableResponse(previous, response) }.exceptionOrNull() as TimetableParseException
+        val report = requireNotNull(failure.diagnosticCode)
+        assertEquals(40, Regex("~t").findAll(report).count())
+        assertEquals(64, Regex("~h").findAll(report).count())
+        assertTrue(report.length <= 4096)
+        assertFalse(report.contains(secret))
+        assertTrue(report.contains("-H99-"))
     }
 }

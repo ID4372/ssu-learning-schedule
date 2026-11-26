@@ -54,5 +54,9 @@ interface TimetableRepository {
 
 /** Only the locally generated structural counter format may reach the QA screen. */
 internal fun safeTimetableDiagnostic(value: String?): String? = value?.takeIf {
-    Regex("""(?:D1-T\d{1,2}-H\d{1,2}-E\d{1,2}-B\d{1,2}-P\d{1,2}-I\d{1,2}-J\d{1,2}-C\d{1,2}|D2-T\d{1,2}-H\d{1,2}-E\d{1,2}-B\d{1,2}-P\d{1,2}-I\d{1,2}-J\d{1,2}-C\d{1,2}-S\d{1,2}-R\d{1,2}-K\d{1,2}-W\d{1,2}-A\d{1,2})""").matches(it)
+    if (it.length > 4096) return@takeIf false
+    val base = """T\d{1,2}-H\d{1,2}-E\d{1,2}-B\d{1,2}-P\d{1,2}-I\d{1,2}-J\d{1,2}-C\d{1,2}"""
+    val selected = """-S\d{1,2}-R\d{1,2}-K\d{1,2}-W\d{1,2}-A\d{1,2}"""
+    val details = """(?:~t\d{1,2}(?:\.\d{1,2}){6}){0,40}(?:~h\d{1,2}(?:\.\d{1,2}){9}){0,64}"""
+    Regex("(?:D1-$base|D2-$base$selected|D3-$base$selected$details)").matches(it)
 }
