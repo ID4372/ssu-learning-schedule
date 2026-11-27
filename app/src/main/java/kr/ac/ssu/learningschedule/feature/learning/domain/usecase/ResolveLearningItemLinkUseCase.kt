@@ -11,18 +11,20 @@ sealed interface LearningItemLink {
     data class Unavailable(val reason: String) : LearningItemLink
 }
 
-/** Validate the supplied original URL; never synthesize one or fall back to a course home.
- * Canvas assignment paths are bound to both source identifiers. Unknown video/Commons
- * formats remain unavailable until their view_url contract is verified with a real sample.
+/** Assignments and Canvas item URLs must match their source course/item identifiers.
+ * Commons playback links are not browser entry points: use the verified Canvas module route
+ * with API-provided course/module-item IDs, dropping all playback parameters.
  */
 class ResolveLearningItemLinkUseCase {
     operator fun invoke(entry: LearningEntry?): LearningItemLink {
         val raw = entry?.item?.lmsItemUrl
         if (raw.isNullOrBlank()) return LearningItemLink.Unavailable("LMS 항목 주소가 없어 연결할 수 없습니다.")
         val uri = runCatching { URI(raw) }.getOrNull()
-        if (uri == null || uri.scheme != "https" || uri.host != "canvas.ssu.ac.kr" ||
+        val commonsVideo = entry.item.itemType == LearningItemType.VIDEO_LECTURE &&
+            uri?.host == "commons.ssu.ac.kr"
+        if (uri == null || uri.scheme != "https" || (uri.host != "canvas.ssu.ac.kr" && !commonsVideo) ||
             uri.rawUserInfo != null || uri.port !in listOf(-1, 443) ||
-            uri.rawQuery != null || uri.rawFragment != null ||
+            (!commonsVideo && (uri.rawQuery != null || uri.rawFragment != null)) ||
             raw.any { it.isWhitespace() || it.isISOControl() } || raw.contains('\\')) {
             return LearningItemLink.Unavailable("안전한 LMS 항목 주소가 확인되지 않아 연결할 수 없습니다.")
         }
@@ -38,9 +40,9 @@ class ResolveLearningItemLinkUseCase {
                 "/courses/${entry.courseId}/modules/items/$id"
             else -> null
         }
-        if (expected == null || uri.rawPath != expected) {
+        if (expected == null || (!commonsVideo && uri.rawPath != expected)) {
             return LearningItemLink.Unavailable("LMS 원문 주소 형식이 확인되지 않아 연결할 수 없습니다.")
         }
-        return LearningItemLink.Available(raw)
+        return LearningItemLink.Available(if (commonsVideo) "https://canvas.ssu.ac.kr$expected" else raw)
     }
 }
