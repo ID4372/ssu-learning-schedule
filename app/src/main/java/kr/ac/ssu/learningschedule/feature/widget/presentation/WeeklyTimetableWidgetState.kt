@@ -16,9 +16,9 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetDeepLinkScop
 enum class WeeklyTimetableSizeTier {
     /** 5열 격자가 과도하게 좁아지는 소형 크기: 오늘 수업 요약 + 전체 시간표 이동 대체 레이아웃 */
     COMPACT,
-    /** 중간 크기: 5열 09~19시 압축 격자(과목명 우선) */
+    /** 중간 크기: 5열 09~24시 압축 격자(과목명 우선) */
     MEDIUM,
-    /** 기준 크기(340×380dp 이상): V3.1 전체 5열 09~19시 격자(과목명·시간·강의실 단계 표시) */
+    /** 기준 크기(340×380dp 이상): V3.1 전체 5열 09~24시 격자(과목명·강의실 표시) */
     EXPANDED
 }
 
@@ -45,7 +45,7 @@ object WeeklyTimetableSizeBuckets {
  * 주간 시간표 위젯의 단일 수업 블록 UI 모델.
  *
  * 실제 수업 시작·종료 시각([startMinute], [endMinute])을 보존하면서
- * 09:00~19:00 격자 내 비례 배치 범위([clampedStartMinute], [clampedEndMinute])와
+ * 기본 09:00~24:00 격자 내 비례 배치 범위([clampedStartMinute], [clampedEndMinute])와
  * S03과 일관된 과목 색상 슬롯([colorSlot])을 함께 유지한다.
  */
 data class WeeklyTimetableBlockUi(
@@ -163,7 +163,7 @@ sealed interface WeeklyTimetableWidgetUiState {
         val extraTimetableNotice: String?
             get() = when {
                 weekendClassCount > 0 -> "주말 수업 ${weekendClassCount}건 · 전체 시간표 보기"
-                outOfRangeClassCount > 0 -> "09~19시 외 수업 ${outOfRangeClassCount}건 · 전체 시간표 보기"
+                outOfRangeClassCount > 0 -> "09~24시 외 수업 ${outOfRangeClassCount}건 · 전체 시간표 보기"
                 incompleteObservationCount > 0 -> "시간 미정 수업 ${incompleteObservationCount}건 · 전체 시간표 보기"
                 else -> null
             }

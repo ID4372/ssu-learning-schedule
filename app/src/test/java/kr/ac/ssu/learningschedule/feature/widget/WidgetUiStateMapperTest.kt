@@ -152,7 +152,7 @@ class WidgetUiStateMapperTest {
         assertEquals("과제", learningSection.items.first().typeLabel)
         assertEquals("11/25 23:59", learningSection.items.first().dueAtText)
         assertEquals(1, learningSection.hiddenCount)
-        assertEquals("그 외 1개", learningSection.hiddenCountText)
+        assertEquals("그 외 1건", learningSection.hiddenCountText)
 
         // 원본 성공 시각을 유지하며 로컬 재계산 시각(now)으로 대체하지 않는다.
         assertEquals("마지막 갱신 11/21 10:30", summaryState.footerText)

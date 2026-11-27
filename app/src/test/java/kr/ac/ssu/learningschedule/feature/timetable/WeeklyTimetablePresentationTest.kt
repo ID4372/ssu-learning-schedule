@@ -31,7 +31,7 @@ class WeeklyTimetablePresentationTest {
         val grid = weeklyTimetable(entries(row(), row(DayOfWeek.FRIDAY, "20:20", "22:10")))!!
         assertEquals(DayOfWeek.entries.take(5), grid.days.map { it.day })
         assertEquals(420, grid.startMinute)
-        assertEquals(1380, grid.endMinute)
+        assertEquals(1440, grid.endMinute)
         assertEquals(435f, grid.days[0].classes.single().start)
     }
     @Test fun weekendAndEveryRepeatedObservationSurvive() {
@@ -59,6 +59,12 @@ class WeeklyTimetablePresentationTest {
         assertEquals("정보 없음", rows.last().roomLabel)
     }
     @Test fun emptyHasNoInventedAxisOrClasses() { assertNull(weeklyTimetable(emptyList())) }
+    @Test fun emptyEveningHoursRemainVisibleAfterTheLastDaytimeClass() {
+        val grid = weeklyTimetable(entries(row(start = "10:00", end = "11:00")))!!
+        assertEquals(9 * 60, grid.startMinute)
+        assertEquals(24 * 60, grid.endMinute)
+        assertEquals(1, grid.days.sumOf { it.classes.size })
+    }
     @Test fun shortLateNightClassKeepsRealDayBoundary() {
         val grid = weeklyTimetable(entries(row(start = "23:50", end = "23:59")))!!
         assertEquals(1440, grid.endMinute)

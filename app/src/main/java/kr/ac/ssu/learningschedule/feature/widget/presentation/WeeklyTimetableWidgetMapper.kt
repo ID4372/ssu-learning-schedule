@@ -5,6 +5,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kr.ac.ssu.learningschedule.core.domain.policy.TimetableDisplayHours
 import kr.ac.ssu.learningschedule.core.preferences.domain.model.AppThemePreference
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableObservation
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.TimetableSnapshot
@@ -19,15 +20,13 @@ import kr.ac.ssu.learningschedule.feature.widget.domain.model.WidgetTimetableCac
  *
  * - S03 `WeeklyTimetablePresentation`과 동일한 과목색 그룹 키(`subject.nameAndSection` 우선) 및
  *   등장 순번 기반 6색 모듈러 규칙을 적용한다.
- * - 월~금 5열 · 09~19시 격자에 비례 배치하되, 실제 토·일 수업·야간/조기 수업·시간 미정 수업은
+ * - 월~금 5열 · 실제 수업을 포함하도록 시간축을 확장한다. 토·일 수업·시간 미정 수업은
  *   데이터에서 제거하지 않고 안내 카운트와 전체 시간표(S03) 이동 경로로 보존한다.
  * - 겹치는 수업은 요일 내 레인(lane)을 분리해 터치 대상이 가려지지 않도록 유지한다.
  */
 object WeeklyTimetableWidgetMapper {
-    const val GRID_START_HOUR: Int = 9
-    const val GRID_END_HOUR: Int = 19
-    private const val GRID_START_MINUTE: Int = GRID_START_HOUR * 60
-    private const val GRID_END_MINUTE: Int = GRID_END_HOUR * 60
+    const val GRID_START_HOUR: Int = TimetableDisplayHours.START
+    const val GRID_END_HOUR: Int = TimetableDisplayHours.END
     private const val MIN_VISUAL_DURATION_MINUTES: Int = 30
     private const val SUBJECT_PALETTE_SIZE: Int = 6
 
@@ -165,6 +164,13 @@ object WeeklyTimetableWidgetMapper {
         val today = now.atZone(kstZone).dayOfWeek
         val orderedColorKeys = snapshot.observations.map(::colorGroupKey).distinct()
         val targetRefs = buildObservationTargetRefs(snapshot)
+        val weekdaySessions = snapshot.observations.mapNotNull { it.session }
+            .filter { it.dayOfWeek in weekdays && it.endTime > it.startTime }
+        val startHour = minOf(GRID_START_HOUR,
+            weekdaySessions.minOfOrNull { it.startTime.hour } ?: GRID_START_HOUR)
+        val endHour = GRID_END_HOUR
+        val gridStartMinute = startHour * 60
+        val gridEndMinute = endHour * 60
 
         val weekdayRawBlocks = mutableMapOf<DayOfWeek, MutableList<RawClassBlock>>()
         for (day in weekdays) {
@@ -172,7 +178,7 @@ object WeeklyTimetableWidgetMapper {
         }
         val todayRawBlocks = mutableListOf<RawClassBlock>()
         var weekendClassCount = 0
-        var outOfRangeClassCount = 0
+        val outOfRangeClassCount = 0
         var incompleteObservationCount = 0
 
         snapshot.observations.forEachIndexed { index, observation ->
@@ -218,12 +224,6 @@ object WeeklyTimetableWidgetMapper {
                 return@forEachIndexed
             }
 
-            // 09:00~19:00 범위를 완전히 벗어나면 5열 격자에서 생략하되 카운트와 전체 시간표 안내를 유지한다.
-            if (endMinute <= GRID_START_MINUTE || startMinute >= GRID_END_MINUTE) {
-                outOfRangeClassCount += 1
-                return@forEachIndexed
-            }
-
             weekdayRawBlocks[session.dayOfWeek]?.add(rawBlock)
         }
 
@@ -231,7 +231,7 @@ object WeeklyTimetableWidgetMapper {
             val sorted = weekdayRawBlocks[day].orEmpty().sortedWith(
                 compareBy<RawClassBlock> { it.startMinute }.thenBy { it.endMinute }
             )
-            val allocated = allocateLanes(sorted)
+            val allocated = allocateLanes(sorted, gridStartMinute, gridEndMinute)
             WeeklyTimetableDayColumnUi(
                 dayOfWeek = day,
                 shortLabel = day.koreanShortLabel(),
@@ -251,8 +251,8 @@ object WeeklyTimetableWidgetMapper {
                     dayOfWeek = raw.dayOfWeek,
                     startMinute = raw.startMinute,
                     endMinute = raw.endMinute,
-                    clampedStartMinute = raw.startMinute.coerceIn(GRID_START_MINUTE, GRID_END_MINUTE - MIN_VISUAL_DURATION_MINUTES),
-                    clampedEndMinute = raw.endMinute.coerceIn(GRID_START_MINUTE + MIN_VISUAL_DURATION_MINUTES, GRID_END_MINUTE),
+                    clampedStartMinute = raw.startMinute,
+                    clampedEndMinute = raw.endMinute,
                     lane = 0,
                     colorSlot = raw.colorSlot,
                     targetRef = raw.targetRef
@@ -271,8 +271,8 @@ object WeeklyTimetableWidgetMapper {
             semesterBadgeText = semesterBadgeText,
             todayDayOfWeek = today,
             todayHighlightText = todayHighlightText,
-            startHour = GRID_START_HOUR,
-            endHour = GRID_END_HOUR,
+            startHour = startHour,
+            endHour = endHour,
             weekdayColumns = weekdayColumns,
             todayClasses = todayClasses,
             weekendClassCount = weekendClassCount,
@@ -319,17 +319,17 @@ object WeeklyTimetableWidgetMapper {
         }
     }
 
-    private fun allocateLanes(rawBlocks: List<RawClassBlock>): LaneAllocationResult {
+    private fun allocateLanes(rawBlocks: List<RawClassBlock>, gridStartMinute: Int, gridEndMinute: Int): LaneAllocationResult {
         if (rawBlocks.isEmpty()) {
             return LaneAllocationResult(laneCount = 1, blocks = emptyList())
         }
         val laneEnds = mutableListOf<Int>()
         val result = mutableListOf<WeeklyTimetableBlockUi>()
         for (raw in rawBlocks) {
-            val clampedStart = raw.startMinute.coerceIn(GRID_START_MINUTE, GRID_END_MINUTE - MIN_VISUAL_DURATION_MINUTES)
+            val clampedStart = raw.startMinute.coerceIn(gridStartMinute, gridEndMinute - 1)
             val clampedEnd = maxOf(
-                raw.endMinute.coerceIn(GRID_START_MINUTE, GRID_END_MINUTE),
-                (clampedStart + MIN_VISUAL_DURATION_MINUTES).coerceAtMost(GRID_END_MINUTE)
+                raw.endMinute.coerceIn(gridStartMinute, gridEndMinute),
+                (clampedStart + MIN_VISUAL_DURATION_MINUTES).coerceAtMost(gridEndMinute)
             )
             var lane = laneEnds.indexOfFirst { it <= clampedStart }
             if (lane == -1) {

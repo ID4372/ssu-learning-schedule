@@ -79,6 +79,8 @@ class WeeklyTimetableWidgetMapperTest {
         assertEquals(DayOfWeek.MONDAY, uiState.todayDayOfWeek)
         assertEquals("오늘 · 월요일 강조", uiState.todayHighlightText)
         assertEquals(5, uiState.weekdayColumns.size)
+        assertEquals(9, uiState.startHour)
+        assertEquals(24, uiState.endHour) // Empty evening hours stay visible too.
         assertTrue(uiState.weekdayColumns[0].isToday)
         assertFalse(uiState.weekdayColumns[1].isToday)
 
@@ -105,7 +107,7 @@ class WeeklyTimetableWidgetMapperTest {
     }
 
     @Test
-    fun preservesWeekendOutOfRangeAndIncompleteClassesAndAllocatesOverlapLanes() {
+    fun preservesWeekendNightAndIncompleteClassesAndAllocatesOverlapLanes() {
         val subA = Subject("알고리즘")
         val subB = Subject("운영체제")
         val subSat = Subject("주말세미나")
@@ -142,13 +144,34 @@ class WeeklyTimetableWidgetMapperTest {
         assertEquals(2, mondayCol.laneCount)
         assertEquals(listOf(0, 1), mondayCol.blocks.map { it.lane })
 
-        // 토요일·야간·시간미정 수업은 제거되지 않고 카운트와 전체 시간표 안내로 유지된다.
+        // 야간 수업은 격자에 직접 표시하고 토요일·시간미정 수업은 안내도 유지한다.
         assertEquals(1, uiState.weekendClassCount)
-        assertEquals(1, uiState.outOfRangeClassCount)
+        assertEquals(0, uiState.outOfRangeClassCount)
+        assertEquals(24, uiState.endHour)
+        assertEquals("야간특강", uiState.weekdayColumns[2].blocks.single().subjectName)
+        assertEquals(21 * 60, uiState.weekdayColumns[2].blocks.single().clampedEndMinute)
         assertEquals(1, uiState.incompleteObservationCount)
         assertEquals(1, uiState.todayClasses.size) // 토요일인 오늘의 수업에도 보존
         assertNotNull(uiState.extraTimetableNotice)
         assertTrue(uiState.extraTimetableNotice!!.contains("주말 수업 1건"))
+    }
+
+    @Test
+    fun earlyAndLateClassesKeepTheirRealPositionInsideTheWholeDay() {
+        val subject = Subject("하루 경계 수업")
+        val rows = listOf(
+            obs(subject, DayOfWeek.MONDAY, LocalTime.of(7, 15), LocalTime.of(8, 0), "101호"),
+            obs(subject, DayOfWeek.FRIDAY, LocalTime.of(23, 55), LocalTime.of(23, 59), "102호"))
+        val state = WeeklyTimetableWidgetMapper.map(availableResult(
+            TimetableSnapshot(Semester(2026, "2학기", listOf(subject)), rows), Instant.now()))
+            as WeeklyTimetableWidgetUiState.Ready
+        assertEquals(7, state.startHour)
+        assertEquals(24, state.endHour)
+        assertEquals(0, state.outOfRangeClassCount)
+        assertEquals(7 * 60 + 15, state.weekdayColumns[0].blocks.single().clampedStartMinute)
+        val late = state.weekdayColumns[4].blocks.single()
+        assertEquals(23 * 60 + 55, late.clampedStartMinute)
+        assertEquals(24 * 60, late.clampedEndMinute)
     }
 
     @Test

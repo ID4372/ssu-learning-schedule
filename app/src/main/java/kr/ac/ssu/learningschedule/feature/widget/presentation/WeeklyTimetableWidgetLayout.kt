@@ -18,9 +18,10 @@ internal fun weeklyTimetableBlockLayout(
     singleLane: Boolean,
     hasClassroom: Boolean
 ): WeeklyTimetableBlockLayout {
-    val titleLines = if (expanded && singleLane && heightDp >= 44f) 2 else 1
-    val titleHeight = if (titleLines == 2) 26f else if (expanded) 14f else 12f
-    val classroomHeight = if (expanded) 11f else 10f
+    val expandedText = expanded && heightDp >= 32f
+    val titleLines = if (expandedText && singleLane && heightDp >= 44f) 2 else 1
+    val titleHeight = if (titleLines == 2) 26f else if (expandedText) 14f else 12f
+    val classroomHeight = if (expandedText) 13f else 12f
     val fitsClassroom = heightDp >= titleHeight + classroomHeight + 5f
     return WeeklyTimetableBlockLayout(titleLines, titleHeight, classroomHeight,
         showClassroom = hasClassroom && fitsClassroom)

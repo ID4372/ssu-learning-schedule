@@ -58,7 +58,8 @@ internal fun WeeklyTimetableGrid(
         grid.endMinute.toFloat(),
         grid.days.flatMap { it.classes }.maxOf { it.end }
     ) - grid.startMinute
-    val bodyHeight = (bodyMinutes * minuteHeight + 20f * scale).dp
+    // Keep the final 24:00 label clear of the rounded bottom edge as well.
+    val bodyHeight = (bodyMinutes * minuteHeight + 28f * scale).dp
     val totalLanes = grid.days.sumOf { it.lanes }
     val hasExtendedLayout = totalLanes > 5 || grid.days.size > 5
 
@@ -145,6 +146,7 @@ internal fun WeeklyTimetableGrid(
                                     text = "%02d".format(minute / 60),
                                     color = palette.textSecondary,
                                     fontSize = 10.sp,
+                                    lineHeight = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
                                         .offset(y = yOffset + 4.dp)

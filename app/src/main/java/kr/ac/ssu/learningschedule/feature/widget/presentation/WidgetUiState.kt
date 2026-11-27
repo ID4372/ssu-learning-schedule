@@ -178,7 +178,7 @@ data class WidgetLearningSectionUi(
     val unavailableMessage: String? = null
 ) {
     val hiddenCountText: String?
-        get() = if (hiddenCount > 0) "그 외 ${hiddenCount}개" else null
+        get() = if (hiddenCount > 0) "그 외 ${hiddenCount}건" else null
 
     val hasMoreItems: Boolean
         get() = hiddenCount > 0
