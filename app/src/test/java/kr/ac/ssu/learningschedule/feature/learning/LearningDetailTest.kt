@@ -51,6 +51,22 @@ class LearningDetailTest {
         assertTrue(learningDetailState(state, choice("module-item:7")).link is LearningItemLink.Available)
     }
 
+    @Test fun commonsVideoModuleLinkRequiresReadySnapshotAndCurrentScope() {
+        val row = entry(key = "module-item:7", type = LearningItemType.VIDEO_LECTURE,
+            url = "https://commons.ssu.ac.kr/em/example?token=synthetic")
+        val selected = choice("module-item:7")
+        val ready = learningDetailState(current(snapshot(listOf(row))), selected)
+        assertEquals("https://canvas.ssu.ac.kr/courses/10/modules/items/7",
+            (ready.link as LearningItemLink.Available).url)
+        for (status in listOf(LearningStatus.LOADING, LearningStatus.PARTIAL, LearningStatus.FAILED)) {
+            assertTrue(learningDetailState(current(snapshot(listOf(row), status)), selected).link is LearningItemLink.Unavailable)
+        }
+        assertTrue(learningDetailState(current(snapshot(listOf(row)),
+            semester.copy(selectionGeneration = 2)), selected).link is LearningItemLink.Unavailable)
+        assertTrue(learningDetailState(current(snapshot(listOf(row)), auth = AuthState()), selected)
+            .link is LearningItemLink.Unavailable)
+    }
+
     @Test fun duplicateMembershipUnknownChoiceAndScopeChangesNeverReturnAnItem() {
         val row = entry()
         assertNull(learningDetailState(current(snapshot(listOf(row, row))), choice()).entry)
