@@ -1,0 +1,429 @@
+Printing with useUnmergedTree = 'true'
+Node #1 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+ |-Node #3 at (l=0.0, t=0.0, r=1080.0, b=2400.0)px
+   IsContainer = 'true'
+    |-Node #133 at (l=0.0, t=231.0, r=1080.0, b=2127.0)px
+    | IsTraversalGroup = 'true'
+    | VerticalScrollAxisRange = 'ScrollAxisRange(value=2707.0, maxValue=2707.0, reverseScrolling=false)'
+    | Actions = [ScrollBy, ScrollByOffset]
+    |  |-Node #135 at (l=47.0, t=-2416.0, r=353.0, b=-2325.0)px
+    |  | Text = '[주간 시간표]'
+    |  | [Heading]
+    |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #136 at (l=691.0, t=-2434.0, r=1033.0, b=-2308.0)px
+    |  | Focused = 'false'
+    |  | Role = 'Button'
+    |  | Actions = [OnClick, RequestFocus]
+    |  | MergeDescendants = 'true'
+    |  |  |-Node #138 at (l=723.0, t=-2397.0, r=948.0, b=-2344.0)px
+    |  |    Text = '[시간표 새로고침]'
+    |  |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #142 at (l=47.0, t=-2266.0, r=354.0, b=-2171.0)px
+    |  | IsContainer = 'true'
+    |  |  |-Node #143 at (l=79.0, t=-2250.0, r=322.0, b=-2187.0)px
+    |  |    Text = '[2026학년도 2학기]'
+    |  |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #144 at (l=794.0, t=-2271.0, r=1033.0, b=-2166.0)px
+    |  | Focused = 'false'
+    |  | Actions = [OnClick, RequestFocus]
+    |  | MergeDescendants = 'true'
+    |  |  |-Node #145 at (l=810.0, t=-2250.0, r=1017.0, b=-2187.0)px
+    |  |    Text = '[조회 범위 변경 ›]'
+    |  |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #148 at (l=47.0, t=-2129.0, r=283.0, b=-2066.0)px
+    |  | Text = '[주간 반복 수업]'
+    |  | [Heading]
+    |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #149 at (l=828.0, t=-2129.0, r=1033.0, b=-2066.0)px
+    |  | Text = '[수업 선택 → 상세]'
+    |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #150 at (l=47.0, t=-2045.0, r=643.0, b=-1982.0)px
+    |  | Text = '[좌우로 밀어 모든 요일과 겹치는 수업을 확인하세요.]'
+    |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #160 at (l=47.0, t=-1961.0, r=1033.0, b=1562.0)px
+    |  | IsContainer = 'true'
+    |  |  |-Node #161 at (l=47.0, t=-1961.0, r=1033.0, b=1562.0)px
+    |  |    HorizontalScrollAxisRange = 'ScrollAxisRange(value=0.0, maxValue=3698.0, reverseScrolling=false)'
+    |  |    IsTraversalGroup = 'true'
+    |  |    Actions = [ScrollBy, ScrollByOffset]
+    |  |     |-Node #164 at (l=95.0, t=-1942.0, r=95.0, b=-1879.0)px
+    |  |     | Text = '[]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #167 at (l=58.0, t=-1847.0, r=88.0, b=-1810.0)px
+    |  |     | Text = '[07]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #169 at (l=58.0, t=-1651.0, r=88.0, b=-1614.0)px
+    |  |     | Text = '[08]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #171 at (l=58.0, t=-1454.0, r=88.0, b=-1417.0)px
+    |  |     | Text = '[09]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #173 at (l=58.0, t=-1257.0, r=88.0, b=-1220.0)px
+    |  |     | Text = '[10]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #175 at (l=58.0, t=-1060.0, r=88.0, b=-1023.0)px
+    |  |     | Text = '[11]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #177 at (l=58.0, t=-863.0, r=88.0, b=-826.0)px
+    |  |     | Text = '[12]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #179 at (l=58.0, t=-666.0, r=88.0, b=-629.0)px
+    |  |     | Text = '[13]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #181 at (l=58.0, t=-469.0, r=88.0, b=-432.0)px
+    |  |     | Text = '[14]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #183 at (l=58.0, t=-272.0, r=88.0, b=-235.0)px
+    |  |     | Text = '[15]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #185 at (l=58.0, t=-76.0, r=88.0, b=-39.0)px
+    |  |     | Text = '[16]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #187 at (l=58.0, t=121.0, r=88.0, b=158.0)px
+    |  |     | Text = '[17]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #189 at (l=58.0, t=318.0, r=88.0, b=355.0)px
+    |  |     | Text = '[18]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #191 at (l=58.0, t=515.0, r=88.0, b=552.0)px
+    |  |     | Text = '[19]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #193 at (l=58.0, t=712.0, r=88.0, b=749.0)px
+    |  |     | Text = '[20]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #195 at (l=58.0, t=909.0, r=88.0, b=946.0)px
+    |  |     | Text = '[21]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #197 at (l=58.0, t=1106.0, r=88.0, b=1143.0)px
+    |  |     | Text = '[22]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #199 at (l=58.0, t=1303.0, r=88.0, b=1340.0)px
+    |  |     | Text = '[23]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #201 at (l=58.0, t=1499.0, r=88.0, b=1536.0)px
+    |  |     | Text = '[24]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #205 at (l=588.0, t=-1942.0, r=617.0, b=-1879.0)px
+    |  |     | Text = '[월]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #227 at (l=150.0, t=-1804.0, r=445.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 0 · 월요일 · 07:15–08:30 · 강의실 정보 없음]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #229 at (l=163.0, t=-1793.0, r=292.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 0]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #230 at (l=163.0, t=-1749.0, r=283.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #231 at (l=163.0, t=-1715.0, r=248.0, b=-1682.0)px
+    |  |     |    Text = '[정보 없음]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #232 at (l=455.0, t=-1787.0, r=750.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 7 · 월요일 · 07:20–08:40 · 강의실 강의실 7]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #234 at (l=468.0, t=-1776.0, r=597.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 7]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #235 at (l=468.0, t=-1732.0, r=588.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #236 at (l=468.0, t=-1698.0, r=545.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 7]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #237 at (l=759.0, t=-1787.0, r=1054.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 14 · 월요일 · 07:20–08:40 · 강의실 강의실 14]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #239 at (l=772.0, t=-1776.0, r=916.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 14]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #240 at (l=772.0, t=-1732.0, r=892.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #241 at (l=772.0, t=-1698.0, r=861.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 14]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #245 at (l=1352.0, t=-1942.0, r=1381.0, b=-1879.0)px
+    |  |     | Text = '[화]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #266 at (l=1067.0, t=-1804.0, r=1362.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 1 · 화요일 · 07:15–08:30 · 강의실 강의실 1]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #268 at (l=1080.0, t=-1793.0, r=1209.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 1]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #269 at (l=1080.0, t=-1749.0, r=1200.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #270 at (l=1080.0, t=-1715.0, r=1157.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 1]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #271 at (l=1372.0, t=-1787.0, r=1667.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 8 · 화요일 · 07:20–08:40 · 강의실 강의실 8]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #273 at (l=1385.0, t=-1776.0, r=1514.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 8]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #274 at (l=1385.0, t=-1732.0, r=1505.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #275 at (l=1385.0, t=-1698.0, r=1462.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 8]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #279 at (l=1964.0, t=-1942.0, r=1993.0, b=-1879.0)px
+    |  |     | Text = '[수]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #300 at (l=1679.0, t=-1804.0, r=1974.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 2 · 수요일 · 07:15–08:30 · 강의실 강의실 2]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #302 at (l=1692.0, t=-1793.0, r=1821.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 2]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #303 at (l=1692.0, t=-1749.0, r=1812.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #304 at (l=1692.0, t=-1715.0, r=1769.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 2]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #305 at (l=1984.0, t=-1787.0, r=2279.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 9 · 수요일 · 07:20–08:40 · 강의실 강의실 9]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #307 at (l=1997.0, t=-1776.0, r=2126.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 9]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #308 at (l=1997.0, t=-1732.0, r=2117.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #309 at (l=1997.0, t=-1698.0, r=2074.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 9]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #313 at (l=2576.0, t=-1942.0, r=2605.0, b=-1879.0)px
+    |  |     | Text = '[목]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #334 at (l=2291.0, t=-1804.0, r=2586.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 3 · 목요일 · 07:15–08:30 · 강의실 강의실 3]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #336 at (l=2304.0, t=-1793.0, r=2433.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 3]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #337 at (l=2304.0, t=-1749.0, r=2424.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #338 at (l=2304.0, t=-1715.0, r=2381.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 3]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #339 at (l=2596.0, t=-1787.0, r=2891.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 10 · 목요일 · 07:20–08:40 · 강의실 강의실 10]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #341 at (l=2609.0, t=-1776.0, r=2753.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 10]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #342 at (l=2609.0, t=-1732.0, r=2729.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #343 at (l=2609.0, t=-1698.0, r=2698.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 10]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #347 at (l=3188.0, t=-1942.0, r=3217.0, b=-1879.0)px
+    |  |     | Text = '[금]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #368 at (l=2903.0, t=-1804.0, r=3198.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 4 · 금요일 · 07:15–08:30 · 강의실 강의실 4]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #370 at (l=2916.0, t=-1793.0, r=3045.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 4]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #371 at (l=2916.0, t=-1749.0, r=3036.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #372 at (l=2916.0, t=-1715.0, r=2993.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 4]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #373 at (l=3208.0, t=-1787.0, r=3503.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 11 · 금요일 · 07:20–08:40 · 강의실 강의실 11]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #375 at (l=3221.0, t=-1776.0, r=3365.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 11]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #376 at (l=3221.0, t=-1732.0, r=3341.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #377 at (l=3221.0, t=-1698.0, r=3310.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 11]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #381 at (l=3800.0, t=-1942.0, r=3829.0, b=-1879.0)px
+    |  |     | Text = '[토]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #402 at (l=3515.0, t=-1804.0, r=3810.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 5 · 토요일 · 07:15–08:30 · 강의실 강의실 5]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #404 at (l=3528.0, t=-1793.0, r=3657.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 5]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #405 at (l=3528.0, t=-1749.0, r=3648.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #406 at (l=3528.0, t=-1715.0, r=3605.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 5]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #407 at (l=3820.0, t=-1787.0, r=4115.0, b=-1534.0)px
+    |  |     | ContentDescription = '[합성 수업 12 · 토요일 · 07:20–08:40 · 강의실 강의실 12]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #409 at (l=3833.0, t=-1776.0, r=3977.0, b=-1737.0)px
+    |  |     |  | Text = '[합성 수업 12]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #410 at (l=3833.0, t=-1732.0, r=3953.0, b=-1703.0)px
+    |  |     |  | Text = '[07:20–08:40]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #411 at (l=3833.0, t=-1698.0, r=3922.0, b=-1665.0)px
+    |  |     |    Text = '[강의실 12]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #415 at (l=4412.0, t=-1942.0, r=4441.0, b=-1879.0)px
+    |  |     | Text = '[일]'
+    |  |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #436 at (l=4127.0, t=-1804.0, r=4422.0, b=-1568.0)px
+    |  |     | ContentDescription = '[합성 수업 6 · 일요일 · 07:15–08:30 · 강의실 강의실 6]'
+    |  |     | Focused = 'false'
+    |  |     | IsContainer = 'true'
+    |  |     | Actions = [OnClick, RequestFocus]
+    |  |     | MergeDescendants = 'true'
+    |  |     |  |-Node #438 at (l=4140.0, t=-1793.0, r=4269.0, b=-1754.0)px
+    |  |     |  | Text = '[합성 수업 6]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #439 at (l=4140.0, t=-1749.0, r=4260.0, b=-1720.0)px
+    |  |     |  | Text = '[07:15–08:30]'
+    |  |     |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |  |-Node #440 at (l=4140.0, t=-1715.0, r=4217.0, b=-1682.0)px
+    |  |     |    Text = '[강의실 6]'
+    |  |     |    Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |     |-Node #441 at (l=4432.0, t=-1787.0, r=4727.0, b=-1534.0)px
+    |  |       ContentDescription = '[합성 수업 13 · 일요일 · 07:20–08:40 · 강의실 강의실 13]'
+    |  |       Focused = 'false'
+    |  |       IsContainer = 'true'
+    |  |       Actions = [OnClick, RequestFocus]
+    |  |       MergeDescendants = 'true'
+    |  |        |-Node #443 at (l=4445.0, t=-1776.0, r=4589.0, b=-1737.0)px
+    |  |        | Text = '[합성 수업 13]'
+    |  |        | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |        |-Node #444 at (l=4445.0, t=-1732.0, r=4565.0, b=-1703.0)px
+    |  |        | Text = '[07:20–08:40]'
+    |  |        | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |        |-Node #445 at (l=4445.0, t=-1698.0, r=4534.0, b=-1665.0)px
+    |  |          Text = '[강의실 13]'
+    |  |          Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #152 at (l=47.0, t=1599.0, r=1033.0, b=2085.0)px
+    |    IsContainer = 'true'
+    |     |-Node #154 at (l=84.0, t=1631.0, r=701.0, b=1694.0)px
+    |     | Text = '[수업 블록을 선택하면 상세 정보를 볼 수 있어요.]'
+    |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |     |-Node #155 at (l=84.0, t=1705.0, r=666.0, b=1768.0)px
+    |     | Text = '[요일·시각 미확인 항목은 격자 밖에서 별도 표시]'
+    |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |     |-Node #156 at (l=84.0, t=1779.0, r=996.0, b=1905.0)px
+    |     | Text = '[원본 식별자·분반이 없어 과목 묶음은 임시입니다. 요일은 API 해석값이며 공식 u-SAINT 대조가 필요합니다.]'
+    |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |     |-Node #157 at (l=84.0, t=1916.0, r=937.0, b=1979.0)px
+    |     | Text = '[마지막 원본 조회 성공: 11/27 15:42 KST (2026-11-27T06:42:12.376Z)]'
+    |     | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |     |-Node #158 at (l=84.0, t=1990.0, r=280.0, b=2053.0)px
+    |       Text = '[시간표 조회 완료]'
+    |       Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |-Node #7 at (l=0.0, t=0.0, r=1080.0, b=231.0)px
+    | IsContainer = 'true'
+    |  |-Node #11 at (l=43.0, t=105.0, r=199.0, b=188.0)px
+    |  | Text = '[시간표]'
+    |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+    |  |-Node #14 at (l=954.0, t=95.0, r=1059.0, b=200.0)px
+    |    Focused = 'false'
+    |    Role = 'Button'
+    |    Actions = [OnClick, RequestFocus]
+    |    MergeDescendants = 'true'
+    |     |-Node #15 at (l=973.0, t=114.0, r=1041.0, b=182.0)px
+    |       ContentDescription = '[설정]'
+    |       Role = 'Image'
+    |-Node #19 at (l=0.0, t=2127.0, r=1080.0, b=2400.0)px
+      IsContainer = 'true'
+       |-Node #20 at (l=0.0, t=2127.0, r=1080.0, b=2337.0)px
+         [SelectableGroup]
+          |-Node #21 at (l=0.0, t=2127.0, r=255.0, b=2337.0)px
+          | Focused = 'false'
+          | Role = 'Tab'
+          | Selected = 'false'
+          | Actions = [OnClick, RequestFocus]
+          | MergeDescendants = 'true'
+          |  |-Node #29 at (l=113.0, t=2258.0, r=142.0, b=2306.0)px
+          |  | Text = '[홈]'
+          |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+          |  |-Node #26 at (l=88.0, t=2158.0, r=167.0, b=2237.0)px
+          |    ClearAndSetSemantics = 'true'
+          |-Node #30 at (l=276.0, t=2127.0, r=530.0, b=2337.0)px
+          | Focused = 'false'
+          | Role = 'Tab'
+          | Selected = 'true'
+          | Actions = [OnClick, RequestFocus]
+          | MergeDescendants = 'true'
+          |  |-Node #38 at (l=359.0, t=2258.0, r=446.0, b=2306.0)px
+          |  | Text = '[시간표]'
+          |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+          |  |-Node #35 at (l=363.0, t=2158.0, r=442.0, b=2237.0)px
+          |    ClearAndSetSemantics = 'true'
+          |-Node #39 at (l=551.0, t=2127.0, r=805.0, b=2337.0)px
+          | Focused = 'false'
+          | Role = 'Tab'
+          | Selected = 'false'
+          | Actions = [OnClick, RequestFocus]
+          | MergeDescendants = 'true'
+          |  |-Node #47 at (l=616.0, t=2258.0, r=740.0, b=2306.0)px
+          |  | Text = '[학습 일정]'
+          |  | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+          |  |-Node #44 at (l=638.0, t=2158.0, r=717.0, b=2237.0)px
+          |    ClearAndSetSemantics = 'true'
+          |-Node #48 at (l=826.0, t=2127.0, r=1080.0, b=2337.0)px
+            Focused = 'false'
+            Role = 'Tab'
+            Selected = 'false'
+            Actions = [OnClick, RequestFocus]
+            MergeDescendants = 'true'
+             |-Node #56 at (l=891.0, t=2258.0, r=1015.0, b=2306.0)px
+             | Text = '[학교 공지]'
+             | Actions = [ClearTextSubstitution, GetTextLayoutResult, SetTextSubstitution, ShowTextSubstitution]
+             |-Node #53 at (l=913.0, t=2158.0, r=992.0, b=2237.0)px
+               ClearAndSetSemantics = 'true'

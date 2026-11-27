@@ -264,12 +264,13 @@ private fun StatusWeeklyTimetableContent(
         widgetInstanceKey = "${widgetInstanceKey}_status"
     )?.let(actionBuilder)
 
+    val openAction = openTimetableAction ?: widgetOpenAppAction()
     val rootModifier = GlanceModifier
         .fillMaxSize()
         .background(palette.surface)
         .cornerRadius(16.dp)
         .padding(14.dp)
-        .let { if (openTimetableAction != null) it.clickable(openTimetableAction) else it }
+        .let { if (openAction != null) it.clickable(openAction) else it }
 
     Column(
         modifier = rootModifier,
@@ -325,6 +326,15 @@ private fun StatusWeeklyTimetableContent(
                 ),
                 maxLines = 1
             )
+        }
+        if (state is WeeklyTimetableWidgetUiState.LoginRequired && openAction != null) {
+            Spacer(GlanceModifier.defaultWeight())
+            Spacer(GlanceModifier.height(8.dp))
+            Box(GlanceModifier.fillMaxWidth().height(34.dp).background(palette.semesterBadgeBg)
+                .cornerRadius(9.dp).clickable(openAction), contentAlignment = Alignment.Center) {
+                Text("앱 열기", style = TextStyle(color = palette.semesterBadgeText,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
         }
     }
 }
@@ -435,6 +445,11 @@ private fun CompactWeeklyTimetableContent(
                 }
                 Spacer(modifier = GlanceModifier.height(4.dp))
             }
+            val hidden = state.todayClasses.size - 3
+            if (hidden > 0) {
+                Text("그 외 ${hidden}개 수업 · 시간표 열기 ›",
+                    style = TextStyle(color = palette.primary, fontSize = 9.sp), maxLines = 1)
+            }
         }
     }
 }
@@ -448,7 +463,7 @@ private fun GridWeeklyTimetableContent(
     actionBuilder: (WidgetDeepLinkRequest) -> Action?
 ) {
     val isExpanded = state.sizeTier == WeeklyTimetableSizeTier.EXPANDED
-    val outerPadding = if (isExpanded) 13.dp else 8.dp
+    val outerPadding = if (isExpanded) 14.dp else 8.dp
     val totalHours = (state.endHour - state.startHour).coerceAtLeast(1)
     // At 370x430: 26dp day header + 300dp body, 326dp total grid.
     val chromeHeightDp = if (isExpanded) 130f else 84f
@@ -574,7 +589,7 @@ private fun GridWeeklyTimetableContent(
                                     text = column.shortLabel,
                                     style = TextStyle(
                                         color = if (column.isToday) palette.todayHeaderText else palette.textPrimary,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center
                                     ),
@@ -584,41 +599,46 @@ private fun GridWeeklyTimetableContent(
                         }
                     }
 
-                    // 격자 본문: 좌측 09~18 시간축 + 우측 월~금 5열 비례 배치
+                    // 격자 본문: 실제 표시 범위 시간축 + 우측 월~금 5열 비례 배치
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
                             .height(totalGridHeightDp.dp)
                     ) {
-                        // 세로 시간축 (09 ~ 18)
+                        // 세로 시간축 (기본 09 ~ 23)
                         Column(
                             modifier = GlanceModifier
                                 .width(timeAxisWidth)
                                 .fillMaxHeight()
                         ) {
-                            for (hour in state.startHour until state.endHour) {
-                                Box(
-                                    modifier = GlanceModifier
-                                        .fillMaxWidth()
-                                        .height(hourHeightDp.dp),
-                                    contentAlignment = Alignment.TopCenter
-                                ) {
-                                    Box(
-                                        modifier = GlanceModifier
-                                            .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(palette.gridBorder)
-                                    ) {}
-                                    Text(
-                                        text = hour.toString().padStart(2, '0'),
-                                        modifier = GlanceModifier.padding(top = 2.dp),
-                                        style = TextStyle(
-                                            color = palette.textMuted,
-                                            fontSize = if (isExpanded) 8.5.sp else 8.sp,
-                                            textAlign = TextAlign.Center
-                                        ),
-                                        maxLines = 1
-                                    )
+                            // Glance only keeps ten direct children per Column.
+                            (state.startHour until state.endHour).toList().chunked(10).forEach { hours ->
+                                Column(GlanceModifier.fillMaxWidth()) {
+                                    for (hour in hours) {
+                                        Box(
+                                            modifier = GlanceModifier
+                                                .fillMaxWidth()
+                                                .height(hourHeightDp.dp),
+                                            contentAlignment = Alignment.TopCenter
+                                        ) {
+                                            Box(
+                                                modifier = GlanceModifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(palette.gridBorder)
+                                            ) {}
+                                            Text(
+                                                text = hour.toString().padStart(2, '0'),
+                                                modifier = GlanceModifier.padding(top = 2.dp),
+                                                style = TextStyle(
+                                                    color = palette.textMuted,
+                                                    fontSize = if (isExpanded) 8.5.sp else 8.sp,
+                                                    textAlign = TextAlign.Center
+                                                ),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -633,18 +653,22 @@ private fun GridWeeklyTimetableContent(
                             ) {
                                 // 시간 구분선 레이어
                                 Column(modifier = GlanceModifier.fillMaxSize()) {
-                                    for (hour in state.startHour until state.endHour) {
-                                        Column(
-                                            modifier = GlanceModifier
-                                                .fillMaxWidth()
-                                                .height(hourHeightDp.dp)
-                                        ) {
-                                            Box(
-                                                modifier = GlanceModifier
-                                                    .fillMaxWidth()
-                                                    .height(1.dp)
-                                                    .background(palette.gridBorder)
-                                            ) {}
+                                    (state.startHour until state.endHour).toList().chunked(10).forEach { hours ->
+                                        Column(GlanceModifier.fillMaxWidth()) {
+                                            for (hour in hours) {
+                                                Column(
+                                                    modifier = GlanceModifier
+                                                        .fillMaxWidth()
+                                                        .height(hourHeightDp.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = GlanceModifier
+                                                            .fillMaxWidth()
+                                                            .height(1.dp)
+                                                            .background(palette.gridBorder)
+                                                    ) {}
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -679,7 +703,10 @@ private fun GridWeeklyTimetableContent(
                                                         Spacer(modifier = GlanceModifier.height((gapMinutes * minuteHeightDp).dp))
                                                     }
                                                     val durationMinutes = (block.clampedEndMinute - block.clampedStartMinute).coerceAtLeast(15)
-                                                    val blockHeightDp = (durationMinutes * minuteHeightDp).coerceAtLeast(16f)
+                                                    val remainingHeightDp =
+                                                        (state.endHour * 60 - block.clampedStartMinute).coerceAtLeast(0) * minuteHeightDp
+                                                    val blockHeightDp = (durationMinutes * minuteHeightDp)
+                                                        .coerceAtLeast(16f).coerceAtMost(remainingHeightDp)
                                                     TimetableGridBlock(
                                                         block = block,
                                                         blockHeightDp = blockHeightDp,
@@ -753,6 +780,7 @@ private fun TimetableGridBlock(
     )
     val blockLayout = weeklyTimetableBlockLayout(blockHeightDp, isExpanded, singleLane,
         block.classroom.isNotBlank())
+    val expandedText = isExpanded && blockHeightDp >= 32f
 
     val modifier = GlanceModifier
         .fillMaxWidth()
@@ -773,7 +801,7 @@ private fun TimetableGridBlock(
             modifier = if (blockLayout.showClassroom) GlanceModifier.height(blockLayout.titleHeightDp.dp) else GlanceModifier,
             style = TextStyle(
                 color = tone.title,
-                fontSize = if (isExpanded && singleLane) 9.2.sp else 8.sp,
+                fontSize = if (expandedText && singleLane) 9.2.sp else 8.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = blockLayout.titleMaxLines
@@ -784,7 +812,7 @@ private fun TimetableGridBlock(
                 modifier = GlanceModifier.height(blockLayout.classroomHeightDp.dp),
                 style = TextStyle(
                     color = tone.room,
-                    fontSize = if (isExpanded) 8.5.sp else 7.5.sp
+                    fontSize = if (expandedText) 8.5.sp else 7.5.sp
                 ),
                 maxLines = 1
             )

@@ -119,6 +119,29 @@ class WeeklyTimetableUiTest {
     private fun openClass(index: Int) {
         compose.onNode(hasText("합성 수업 $index") and hasClickAction()).performScrollTo().performClick()
     }
+    @Test fun emptyEveningHoursRemainScrollableThroughMidnight() {
+        prepare(); launch()
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "evening-range-review").apply { mkdirs() }
+        try {
+            // Use a real vertical gesture: performScrollTo chooses the nearer horizontal
+            // scroll container inside the grid and cannot scroll the outer vertical page.
+            for (hour in listOf("20", "23", "24")) {
+                for (attempt in 0 until 6) {
+                    if (runCatching { compose.onNodeWithText(hour).assertIsDisplayed() }.isSuccess) break
+                    // Start in the content, above the bottom navigation bar.
+                    compose.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f) }
+                }
+                compose.onNodeWithText(hour).assertIsDisplayed()
+            }
+        } finally {
+            File(folder, "app-semantics.txt").writeText(compose.onRoot(useUnmergedTree = true).printToString())
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            File(folder, "app-midnight.png").outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+    }
     @Test fun fifteenSessionsAreReachableThroughLiveNavigationAndLmsStaysDisabled() {
         prepare(); launch()
         for (index in 0 until 15) {

@@ -2,8 +2,8 @@ package kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable
 
 import java.time.DayOfWeek
 import java.time.LocalTime
-import kotlin.math.ceil
 import kotlin.math.floor
+import kr.ac.ssu.learningschedule.core.domain.policy.TimetableDisplayHours
 import kr.ac.ssu.learningschedule.feature.account.domain.model.AuthSession
 import kr.ac.ssu.learningschedule.feature.account.domain.model.SemesterSelectionState
 import kr.ac.ssu.learningschedule.feature.timetable.domain.repository.*
@@ -105,7 +105,8 @@ fun weeklyTimetable(entries: List<TimetableEntry>): WeeklyTimetable? {
                 }
             TimetableDay(day, maxOf(1, laneEnds.size), positioned)
         }
-    val start = floor(sessions.minOf { it.observation.session!!.startTime.minute() } / 60).toInt() * 60
-    val end = ceil(sessions.maxOf { it.observation.session!!.endTime.minute() } / 60).toInt() * 60
+    val start = minOf(TimetableDisplayHours.START * 60,
+        floor(sessions.minOf { it.observation.session!!.startTime.minute() } / 60).toInt() * 60)
+    val end = TimetableDisplayHours.END * 60
     return WeeklyTimetable(start, end, days)
 }
