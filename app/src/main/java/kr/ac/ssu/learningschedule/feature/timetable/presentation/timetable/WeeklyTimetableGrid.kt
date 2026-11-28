@@ -32,12 +32,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kr.ac.ssu.learningschedule.core.ui.text.classroomDisplayText
 import kr.ac.ssu.learningschedule.feature.timetable.domain.usecase.TIMETABLE_ZONE
 
 @Composable
@@ -46,13 +50,29 @@ internal fun WeeklyTimetableGrid(
     onClass: (TimetableClassKey) -> Unit,
     today: DayOfWeek = LocalDate.now(TIMETABLE_ZONE).dayOfWeek
 ) {
-    val grid = remember(entries) { weeklyTimetable(entries) } ?: return
     val palette = timetablePalette()
     // Grow the time scale and lanes with the user's font scale; no tiny overlapping hit areas.
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val minuteHeight = 1.25f * scale
-    val axisWidth = (36f * scale).dp
-    val headerHeight = (38f * scale).dp
+    val minuteHeight = 0.8f * scale
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val roomStyle = LocalTextStyle.current.copy(fontSize = 8.5.sp, lineHeight = 11.sp)
+    val titleStyle = LocalTextStyle.current.copy(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
+    val roomMinima = remember(entries, density, roomStyle, titleStyle, measurer) {
+        entries.associateWith { entry ->
+            val constraints = Constraints(maxWidth = with(density) { 46.dp.roundToPx() })
+            val roomHeight = measurer.measure(classroomDisplayText(entry.roomLabel), style = roomStyle,
+                constraints = constraints).size.height
+            val titleHeight = measurer.measure(entry.title, style = titleStyle,
+                constraints = constraints, maxLines = 2, overflow = TextOverflow.Ellipsis).size.height
+            val contentDp = with(density) { (roomHeight + titleHeight).toDp().value }
+            (contentDp + 12f) / minuteHeight
+        }
+    }
+    val grid = remember(entries, roomMinima) { weeklyTimetable(entries, roomMinima) } ?: return
+
+    val axisWidth = (24f * scale).dp
+    val headerHeight = (30f * scale).dp
     // Short late-night targets may extend below 24:00, but the axis never invents 25:00.
     val bodyMinutes = maxOf(
         grid.endMinute.toFloat(),
@@ -219,6 +239,21 @@ internal fun WeeklyTimetableGrid(
                                         val tone = palette.subjectTone(subjectColorIndex(entries, entry))
                                         val blockHeight = ((block.end - block.start) * minuteHeight).dp
                                         val blockShape = RoundedCornerShape(7.dp)
+                                        val textRatio = remember(entry.title, entry.roomLabel, laneWidth, blockHeight,
+                                            density, measurer, titleStyle, roomStyle) {
+                                            val width = with(density) { (laneWidth - 10.dp).roundToPx().coerceAtLeast(1) }
+                                            val available = with(density) { (blockHeight - 10.dp).roundToPx().coerceAtLeast(1) }
+                                            (0..15).map { 1f - it * 0.04f }.firstOrNull { ratio ->
+                                                val title = measurer.measure(entry.title,
+                                                    style = titleStyle.copy(fontSize = (10.5f * ratio).sp, lineHeight = (13f * ratio).sp),
+                                                    constraints = Constraints(maxWidth = width), maxLines = 3,
+                                                    overflow = TextOverflow.Ellipsis)
+                                                val room = measurer.measure(classroomDisplayText(entry.roomLabel),
+                                                    style = roomStyle.copy(fontSize = (8.5f * ratio).sp, lineHeight = (11f * ratio).sp),
+                                                    constraints = Constraints(maxWidth = width))
+                                                title.size.height + room.size.height <= available
+                                            } ?: 0.4f
+                                        }
 
                                         Surface(
                                             modifier = Modifier
@@ -228,10 +263,10 @@ internal fun WeeklyTimetableGrid(
                                                 )
                                                 .width(laneWidth)
                                                 .height(blockHeight)
-                                                .padding(2.dp)
+                                                .padding(1.dp)
                                                 .clip(blockShape)
                                                 .semantics(mergeDescendants = true) {
-                                                    contentDescription = entry.description
+                                                    contentDescription = block.sourceEntries.joinToString("; ") { it.description }
                                                 }
                                                 .clickable(
                                                     enabled = entry.key != null,
@@ -244,33 +279,24 @@ internal fun WeeklyTimetableGrid(
                                             border = BorderStroke(1.dp, tone.border.copy(alpha = 0.55f))
                                         ) {
                                             Column(
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
                                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
                                                 Text(
                                                     text = entry.title,
                                                     color = tone.title,
-                                                    fontSize = 10.5.sp,
-                                                    lineHeight = 13.sp,
+                                                    fontSize = (10.5f * textRatio).sp,
+                                                    lineHeight = (13f * textRatio).sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    maxLines = 2,
+                                                    maxLines = 3,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = entry.timeLabel,
+                                                    text = classroomDisplayText(entry.roomLabel),
+                                                    modifier = Modifier.fillMaxWidth(),
                                                     color = tone.meta,
-                                                    fontSize = 8.5.sp,
-                                                    lineHeight = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = entry.roomLabel,
-                                                    color = tone.meta,
-                                                    fontSize = 8.5.sp,
-                                                    lineHeight = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    fontSize = (8.5f * textRatio).sp,
+                                                    lineHeight = (11f * textRatio).sp
                                                 )
                                             }
                                         }

@@ -68,7 +68,7 @@ class WeeklyTimetableUiTest {
     @After fun close() {
         model.viewModelScope.cancel(); login.viewModelScope.cancel(); semesters.close(); database.close()
     }
-    private fun prepare() {
+    private fun prepare(longRoom: Boolean = false) {
         compose.runOnIdle { auth.login("synthetic-UI", "synthetic") }
         compose.waitUntil { semesters.callback != null }
         val term = SemesterOption(11, "합성 학기", semester = Semester(2026, "2학기"))
@@ -76,20 +76,20 @@ class WeeklyTimetableUiTest {
             SemesterOption(12, "합성 학기 B", semester = Semester(2026, "1학기"))))) }
         compose.runOnIdle { runBlocking { semesters.repository.select(term) } }
         compose.waitUntil { completion != null }
-        publish()
+        publish(longRoom)
     }
-    private fun publish() {
+    private fun publish(longRoom: Boolean = false) {
         val previousId = model.uiState.value.entries.firstOrNull()?.key?.snapshotId
         compose.runOnIdle {
-            completion!!(TimetableRemoteResult(RemoteTimetable("2026", "2학기", (0 until 15).map { index ->
+            completion!!(TimetableRemoteResult(RemoteTimetable("2026", "2학기", (0 until if (longRoom) 1 else 15).map { index ->
                 RemoteTimetableCell(listOf("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")[index % 7],
                     "원문 교시 $index", null, "합성 수업 $index", null,
-                    if (index < 7) "07:15-08:30" else "07:20-08:40", if (index == 0) null else "강의실 $index")
+                    if (longRoom) "09:00-10:00" else if (index < 7) "07:15-08:30" else "07:20-08:40", if (longRoom) "정보과학관 215호" else if (index == 0) null else "강의실 $index")
             })))
         }
         compose.waitUntil(10000) {
             val rows = model.uiState.value.entries
-            rows.size == 15 && rows.first().key?.snapshotId != previousId
+            rows.size == (if (longRoom) 1 else 15) && rows.first().key?.snapshotId != previousId
         }
     }
     private fun launch(dark: Boolean = false, fontScale: Float = 1f, mark: (String) -> Unit = {}) {
@@ -119,6 +119,55 @@ class WeeklyTimetableUiTest {
     private fun openClass(index: Int) {
         compose.onNode(hasText("합성 수업 $index") and hasClickAction()).performScrollTo().performClick()
     }
+    @Test fun compactWeekKeepsConsecutiveHourlyClassInOneColumn() {
+        prepare()
+        compose.runOnIdle { model.refresh() }
+        compose.waitUntil { model.uiState.value.loading }
+        compose.runOnIdle {
+            val cells = listOf(
+                RemoteTimetableCell("MONDAY", "1", null, "미디어제작및실습", "합성 교수", "09:00-09:50", "정보과학관 21503 (실습실)"),
+                RemoteTimetableCell("MONDAY", "2", null, "미디어제작및실습", "합성 교수", "10:00-10:50", "정보과학관 21503 (실습실)"),
+                RemoteTimetableCell("TUESDAY", "1", null, "미디어제작및실습", "합성 교수", "09:00-10:50", "정보과학관 21503 (실습실)"),
+                RemoteTimetableCell("MONDAY", "4", null, "HCI", "합성 교수", "12:00-13:15", "정보과학관 21507 (미디어 스튜디오)"),
+                RemoteTimetableCell("TUESDAY", "4", null, "소프트웨어공학", "합성 교수", "12:00-13:15", "정보과학관 21403"),
+                RemoteTimetableCell("MONDAY", "5", null, "컴퓨터비전", "합성 교수", "13:30-14:45", "정보과학관 21601"))
+            completion!!(TimetableRemoteResult(RemoteTimetable("2026", "2학기", cells)))
+        }
+        compose.waitUntil { model.uiState.value.entries.size == 6 }
+        launch()
+        val blocks = compose.onAllNodes(hasText("미디어제작및실습") and hasClickAction())
+        blocks.assertCountEquals(2)
+        compose.onNodeWithText("좌우로 밀어 모든 요일과 겹치는 수업을 확인하세요.").assertDoesNotExist()
+        val room = compose.onAllNodesWithText("정보과학관 21503 (실습실)", useUnmergedTree = true)
+        room[0].assertIsDisplayed()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        room[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().hasVisualOverflow)
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "compact-timetable-review").apply { mkdirs() }
+        File(folder, "app-compact.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        blocks[0].performClick()
+        compose.onNodeWithText("09:00–10:50").performScrollTo().assertIsDisplayed()
+    }
+    @Test fun longClassroomWrapsWithoutEllipsisAndSuccessFooterIsAbsent() {
+        prepare(longRoom = true); launch()
+        val room = compose.onNodeWithText("정보과학관\n215호", useUnmergedTree = true)
+        room.performScrollTo().assertIsDisplayed()
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        room.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().lineCount >= 2)
+        assertFalse("Room layout: ${layouts.single().size}, constraints=${layouts.single().layoutInput.constraints}, height=${layouts.single().multiParagraph.height}, widthOverflow=${layouts.single().didOverflowWidth}, heightOverflow=${layouts.single().didOverflowHeight}, style=${layouts.single().layoutInput.style}", layouts.single().hasVisualOverflow)
+        for (line in 0 until layouts.single().lineCount) assertFalse(layouts.single().isLineEllipsized(line))
+        compose.onNode(hasText("마지막 원본", substring = true)).assertDoesNotExist()
+        compose.onNodeWithText("시간표 조회 완료").assertDoesNotExist()
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+            "classroom-lms-review").apply { mkdirs() }
+        File(folder, "app-room.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
     @Test fun emptyEveningHoursRemainScrollableThroughMidnight() {
         prepare(); launch()
         val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
@@ -142,12 +191,12 @@ class WeeklyTimetableUiTest {
             }
         }
     }
-    @Test fun fifteenSessionsAreReachableThroughLiveNavigationAndLmsStaysDisabled() {
+    @Test fun fifteenSessionsAreReachableAndMissingCourseCatalogOffersRefresh() {
         prepare(); launch()
         for (index in 0 until 15) {
             openClass(index)
             compose.onNodeWithText("합성 수업 $index").assertIsDisplayed()
-            compose.onNodeWithText("LMS 강좌 바로가기").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("LMS 강좌 다시 확인").performScrollTo().assertIsEnabled()
             click("뒤로")
             compose.onNodeWithText("시간표 새로고침").assertExists()
         }
@@ -254,8 +303,14 @@ class WeeklyTimetableUiTest {
         compose.onNode(hasText("요일 없는 합성") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("매주 반복 · 요일 정보 없음").assertIsDisplayed()
         click("뒤로")
-        compose.onNode(hasText("강의실 없는 합성") and hasClickAction()).performScrollTo().performClick()
-        compose.onNodeWithText("강의실: 정보 없음").assertIsDisplayed()
+        val missingRoomClass = compose.onNode(hasText("강의실 없는 합성") and hasClickAction())
+        // The grid has its own horizontal scroll; scroll the outer page vertically first.
+        for (attempt in 0 until 12) {
+            if (runCatching { missingRoomClass.assertIsDisplayed() }.isSuccess) break
+            compose.onRoot().performTouchInput { swipeDown(startY = height * 0.35f, endY = height * 0.75f) }
+        }
+        missingRoomClass.assertIsDisplayed().performClick()
+        compose.onNodeWithText("강의실: 정보 없음").performScrollTo().assertIsDisplayed()
     }
     /** Data-warm total interval, including test synchronization; this is not frame timing.
      * Default viewport remains 360dp. The full-width argument is diagnostic only.
