@@ -2,10 +2,21 @@ package kr.ac.ssu.learningschedule.feature.widget
 
 import kr.ac.ssu.learningschedule.feature.widget.presentation.weeklyTimetableBlockLayout
 import kr.ac.ssu.learningschedule.feature.widget.presentation.weeklyTimetableHourHeight
+import kr.ac.ssu.learningschedule.feature.widget.presentation.weeklyTimetableHourHeights
+import kr.ac.ssu.learningschedule.feature.widget.presentation.weeklyTimetableMinuteOffset
 import org.junit.Assert.*
 import org.junit.Test
 
 class WeeklyTimetableWidgetLayoutTest {
+    @Test fun emptyHoursStayVisibleWhileBusyHoursGetMoreRoomWithinOneView() {
+        val heights = weeklyTimetableHourHeights(300f, 9, 24, setOf(9, 10, 13, 14))
+        assertEquals(15, heights.size)
+        assertEquals(300f, heights.sum(), 0.001f)
+        assertTrue(heights.all { it >= 13f })
+        assertTrue(heights[0] > heights[2])
+        assertEquals(300f, weeklyTimetableMinuteOffset(9, heights, 24 * 60), 0.001f)
+        assertEquals(heights[0] / 2, weeklyTimetableMinuteOffset(9, heights, 9 * 60 + 30), 0.001f)
+    }
     @Test fun tallLauncherCellExpandsEveryHourInsteadOfLeavingTheBottomEmpty() {
         val reference = weeklyTimetableHourHeight(430f, 130f, 10)
         val tall = weeklyTimetableHourHeight(650f, 130f, 10)
