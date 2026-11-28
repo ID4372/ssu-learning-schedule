@@ -26,7 +26,7 @@ class RemoteLearningItem(
 }
 class RemoteLearningCourse(
     val id: Int, val termId: Int, val name: String, val permissionFailed: Boolean,
-    val items: List<RemoteLearningItem>
+    val items: List<RemoteLearningItem>, val professor: String? = null
 ) {
     override fun toString(): String = "RemoteLearningCourse(redacted)"
 }
@@ -78,7 +78,7 @@ class LmsLearningRemoteDataSource(
                         description = item.description,
                         pointsPossible = item.points_possible?.takeIf { it.isFinite() && it >= 0 },
                         submissionMethod = item.submission_types?.filter { it.isNotBlank() }?.distinct()?.joinToString(", ")?.takeIf { it.isNotBlank() })
-                })
+                }, professor = course.professor)
         })
     }
 }

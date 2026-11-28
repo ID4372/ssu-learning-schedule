@@ -84,7 +84,7 @@ class LearningRepositoryImpl(
                             ?: LearningState()
                         mutableState.value = LearningState(context, query, LearningStatus.FAILED,
                             previous.entries, LearningFailure.STORAGE, succeededAt = previous.succeededAt,
-                            attemptedAt = previous.attemptedAt, courseSucceededAt = previous.courseSucceededAt)
+                            attemptedAt = previous.attemptedAt, courseSucceededAt = previous.courseSucceededAt, courseCatalog = previous.courseCatalog)
                     }
                 }
             }
@@ -98,7 +98,7 @@ class LearningRepositoryImpl(
         ephemeral: List<LearningEntry> = emptyList()) = LearningState(context, value.query, value.status,
         value.entries + ephemeral, value.failure, value.permissionFailedCourses, value.rejectedItems,
         value.duplicateItems, succeededAt = value.succeededAt, attemptedAt = value.attemptedAt,
-        courseSucceededAt = value.courseSucceededAt, isFromCache = true)
+        courseSucceededAt = value.courseSucceededAt, isFromCache = true, courseCatalog = value.courseCatalog)
 
     private fun isSelected(context: SemesterRequestContext): Boolean {
         val selected = semesters.state.value
@@ -126,14 +126,14 @@ class LearningRepositoryImpl(
                         if (isSelected(request)) mutableState.value = LearningState(request, query,
                             LearningStatus.FAILED, previous.entries, LearningFailure.STORAGE,
                             succeededAt = previous.succeededAt, attemptedAt = previous.attemptedAt,
-                            courseSucceededAt = previous.courseSucceededAt)
+                            courseSucceededAt = previous.courseSucceededAt, courseCatalog = previous.courseCatalog)
                         return@commitIfCurrent
                     }
                 }
                 if (!isSelected(request)) return@commitIfCurrent
                 mutableState.value = LearningState(request, query, LearningStatus.LOADING, previous.entries,
                     succeededAt = previous.succeededAt, attemptedAt = previous.attemptedAt,
-                    courseSucceededAt = previous.courseSucceededAt)
+                    courseSucceededAt = previous.courseSucceededAt, courseCatalog = previous.courseCatalog)
             }) return@withLock null
             request
         } ?: return
@@ -181,7 +181,7 @@ class LearningRepositoryImpl(
                     if (cache == null) {
                         mutableState.value = next
                     } else {
-                        val fresh = LearningState(context, query, next.status, prepared.entries, next.failure)
+                        val fresh = LearningState(context, query, next.status, prepared.entries, next.failure, courseCatalog = next.courseCatalog)
                         cache.save(cacheScope(context, query), fresh, prepared.completeCourses, prepared.courseIds, attemptedAt, now())
                         val saved = requireNotNull(cache.read(cacheScope(context, query)))
                         if (isSelected(context)) {
@@ -190,7 +190,7 @@ class LearningRepositoryImpl(
                             mutableState.value = LearningState(context, query, restored.status, restored.entries,
                                 restored.failure, next.permissionFailedCourses, next.rejectedItems,
                                 next.duplicateItems, succeededAt = restored.succeededAt,
-                                attemptedAt = restored.attemptedAt, courseSucceededAt = restored.courseSucceededAt)
+                                attemptedAt = restored.attemptedAt, courseSucceededAt = restored.courseSucceededAt, courseCatalog = restored.courseCatalog)
                             cacheCommitted = query == LearningQuery.TODO
                         }
                     }
@@ -199,7 +199,7 @@ class LearningRepositoryImpl(
                     if (isSelected(context)) mutableState.value = LearningState(context, query,
                         LearningStatus.FAILED, previous.entries, LearningFailure.STORAGE,
                         succeededAt = previous.succeededAt, attemptedAt = attemptedAt,
-                        courseSucceededAt = previous.courseSucceededAt)
+                        courseSucceededAt = previous.courseSucceededAt, courseCatalog = previous.courseCatalog)
                 }
             }
         }
@@ -219,7 +219,7 @@ class LearningRepositoryImpl(
         } else null
         return if (failure != null) {
             Prepared(LearningState(context, query, LearningStatus.FAILED,
-                previous.entries, failure))
+                previous.entries, failure, courseCatalog = previous.courseCatalog))
         } else {
             val mapped = LearningMapper.map(result.courses)
             val status = when {
@@ -240,7 +240,10 @@ class LearningRepositoryImpl(
             }.keys
             Prepared(LearningState(context, query, status, mapped.entries + retained,
                 permissionFailedCourses = mapped.permissionFailedCourses,
-                rejectedItems = mapped.rejectedItems, duplicateItems = mapped.duplicateItems),
+                rejectedItems = mapped.rejectedItems, duplicateItems = mapped.duplicateItems,
+                courseCatalog = result.courses.filter { it.id > 0 && it.name.isNotBlank() }
+                    .groupBy { it.id }.values.filter { rows -> rows.map { it.name to it.professor }.distinct().size == 1 }
+                    .map { rows -> rows.first().let { LearningCourseSummary(it.id, it.name, it.professor) } }),
                 mapped.entries, completeCourses, result.courses.filter { it.id > 0 }.map { it.id }.toSet())
         }
     }

@@ -125,6 +125,19 @@ class LearningIntegrationTest {
         return Triple(auth, terms, source to LearningRepositoryImpl(auth, terms, source, backgroundScope, 1000))
     }
 
+    @Test fun courseCatalogKeepsCoursesWithoutTodoItemsAndRejectsAnotherTerm() = runTest {
+        val (_, _, pair) = fixture(); val (source, repository) = pair
+        val request = launch { repository.refresh() }; runCurrent()
+        source.callbacks.last()(LearningRemoteResult(listOf(course(items = emptyList())))); request.join()
+        assertEquals(LearningStatus.EMPTY, repository.state.value.status)
+        assertTrue(repository.state.value.entries.isEmpty())
+        assertEquals("Synthetic course", repository.state.value.courseCatalog.single().name)
+        val next = launch { repository.refresh() }; runCurrent()
+        source.callbacks.last()(LearningRemoteResult(listOf(course(items = emptyList(), term = 6)))); next.join()
+        assertEquals(LearningFailure.SCOPE_MISMATCH, repository.state.value.failure)
+        assertEquals(10, repository.state.value.courseCatalog.single().id)
+    }
+
     @Test fun successAndEmptyAreDistinctAndCoverageRemainsUnverified() = runTest {
         val (_, _, pair) = fixture()
         val (source, repository) = pair

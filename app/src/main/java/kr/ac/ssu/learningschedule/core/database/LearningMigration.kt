@@ -28,3 +28,11 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE learning_items ADD COLUMN submissionMethod TEXT")
     }
 }
+
+/** Keep existing items and success clocks; new catalog metadata is unknown until refresh. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE learning_courses ADD COLUMN courseName TEXT")
+        db.execSQL("ALTER TABLE learning_courses ADD COLUMN professor TEXT")
+    }
+}

@@ -36,6 +36,32 @@ class RoomLearningCacheTest {
     }
     @After fun close() = db.close()
 
+    @Test fun emptyCourseCatalogSurvivesCacheWithoutInventingAssignments() = runBlocking {
+        cache.save(a, LearningState(status = LearningStatus.EMPTY,
+            courseCatalog = listOf(LearningCourseSummary(10, "마감 없는 실제 강좌", "합성 교수"))),
+            setOf(10), setOf(10), 1000)
+        val restored = cache.read(a)!!
+        assertTrue(restored.entries.isEmpty())
+        assertEquals("마감 없는 실제 강좌", restored.courseCatalog.single().name)
+        assertEquals("합성 교수", restored.courseCatalog.single().professor)
+    }
+
+    @Test fun v5ToV6MigrationPreservesCourseClocksAndLeavesUnknownNamesNull() {
+        val name = "synthetic-course-catalog-migration"
+        context.deleteDatabase(name)
+        migration.createDatabase(name, 5).use { before ->
+            before.execSQL("INSERT INTO sync_metadata VALUES ('synthetic', 'owner', 11, 0, '', 'learning:TODO', NULL, 1000, 1000, 'EMPTY', NULL)")
+            before.execSQL("INSERT INTO learning_courses VALUES ('synthetic', 10, 1000, 1000, 1)")
+        }
+        migration.runMigrationsAndValidate(name, 6, true, MIGRATION_5_6).use { after ->
+            after.query("SELECT courseId, succeededAt, courseName, professor FROM learning_courses").use { row ->
+                assertTrue(row.moveToFirst()); assertEquals(10, row.getInt(0)); assertEquals(1000, row.getLong(1))
+                assertTrue(row.isNull(2)); assertTrue(row.isNull(3))
+            }
+        }
+        context.deleteDatabase(name)
+    }
+
     @Test fun assignmentMetadataSurvivesCacheRoundTrip() = runBlocking {
         val original = entry()
         save(listOf(LearningEntry(original.courseId, original.sourceKey, original.item,
@@ -250,7 +276,7 @@ class RoomLearningCacheTest {
         migration.runMigrationsAndValidate(name, 3, true, MIGRATION_2_3).close()
         try {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
             try {
                 val old = migrated.timetableDao().read("personal")!!
                 assertEquals(123L, old.metadata.succeededAt)
@@ -273,7 +299,7 @@ class RoomLearningCacheTest {
         val name = "m22-reopen.db"
         context.deleteDatabase(name)
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
         try {
             val first = open()
             try {
@@ -332,7 +358,7 @@ class RoomLearningCacheTest {
         migration.runMigrationsAndValidate(name, 4, true, MIGRATION_3_4).close()
         try {
             val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
             try {
                 val learning = RoomLearningCache(migrated)
                 val before = learning.read(a)!!.entries.single()
