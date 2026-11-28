@@ -24,6 +24,10 @@ class LearningEntry(val courseId: Int, val sourceKey: String?, val item: Learnin
     override fun toString(): String = "LearningEntry(redacted)"
 }
 
+class LearningCourseSummary(val id: Int, val name: String, val professor: String? = null) {
+    override fun toString(): String = "LearningCourseSummary(redacted)"
+}
+
 class LearningState(
     val context: SemesterRequestContext? = null,
     val query: LearningQuery = LearningQuery.TODO,
@@ -39,7 +43,8 @@ class LearningState(
     val attemptedAt: Long? = null,
     val courseSucceededAt: Map<Int, Long?> = emptyMap(),
     /** Presentation provenance only; not persisted as a new business or cache policy. */
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val courseCatalog: List<LearningCourseSummary> = emptyList()
 ) {
     override fun toString(): String = "LearningState(status=$status, redacted)"
 }

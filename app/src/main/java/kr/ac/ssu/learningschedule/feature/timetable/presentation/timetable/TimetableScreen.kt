@@ -393,20 +393,7 @@ internal fun TimetableContent(
                         color = palette.textSecondary,
                         fontSize = 11.sp
                     )
-                    state.lastSuccess?.let {
-                        Text(
-                            text = formatTimetableLastSuccess(it),
-                            color = palette.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    if (!isFailureMessage && !state.loading && state.entries.isNotEmpty()) {
-                        Text(
-                            text = state.message,
-                            color = palette.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
+
                 }
             }
         }

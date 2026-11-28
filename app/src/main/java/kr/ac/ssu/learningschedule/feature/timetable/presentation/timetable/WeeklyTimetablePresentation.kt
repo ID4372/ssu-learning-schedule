@@ -79,31 +79,54 @@ fun resolveTimetableEntry(key: TimetableClassKey, result: TimetableState,
     selection: SemesterSelectionState, session: AuthSession?): TimetableEntry? =
     timetableEntries(visibleTimetable(result, selection, session)).singleOrNull { it.key == key }
 
-data class PositionedClass(val entry: TimetableEntry, val lane: Int, val start: Float, val end: Float)
+data class PositionedClass(val entry: TimetableEntry, val lane: Int, val start: Float, val end: Float,
+    val sourceEntries: List<TimetableEntry> = listOf(entry))
 data class TimetableDay(val day: DayOfWeek, val lanes: Int, val classes: List<PositionedClass>)
 data class WeeklyTimetable(val startMinute: Int, val endMinute: Int, val days: List<TimetableDay>)
 
 private fun LocalTime.minute(): Float = toSecondOfDay() / 60f + nano / 60_000_000_000f
 
-/** Minimum visual duration keeps even short classes touchable; labels always show real times.
- * Lane allocation considers visual bounds as well as actual overlaps, so no hit target is covered.
- */
-fun weeklyTimetable(entries: List<TimetableEntry>): WeeklyTimetable? {
+/** Combine adjacent observations for display only. Original rows and their detail keys survive. */
+internal fun consecutiveTimetableClasses(entries: List<TimetableEntry>): List<List<TimetableEntry>> {
+    val groups = mutableListOf<MutableList<TimetableEntry>>()
+    for (entry in entries.sortedBy { it.observation.session!!.startTime }) {
+        val previous = groups.lastOrNull()?.lastOrNull()
+        val before = previous?.observation?.session
+        val current = requireNotNull(entry.observation.session)
+        val gap = before?.let { current.startTime.minute() - it.endTime.minute() }
+        if (previous != null && before != null && gap != null && gap in 0f..15f &&
+            previous.title == entry.title && previous.observation.subject == entry.observation.subject &&
+            previous.observation.classroom != null && previous.roomLabel == entry.roomLabel &&
+            previous.professorLabel == entry.professorLabel && before.dayOfWeek == current.dayOfWeek) {
+            groups.last().add(entry)
+        } else groups.add(mutableListOf(entry))
+    }
+    return groups
+}
+
+/** Lanes represent actual overlaps. Visual padding never pushes a later class sideways. */
+fun weeklyTimetable(entries: List<TimetableEntry>, minimumVisualMinutes: Map<TimetableEntry, Float> = emptyMap()): WeeklyTimetable? {
     val sessions = entries.filter { it.observation.session != null }
     if (sessions.isEmpty()) return null
     val days = DayOfWeek.entries.filter { day -> day.value <= 5 || sessions.any { it.observation.session!!.dayOfWeek == day } }
         .map { day ->
             val laneEnds = mutableListOf<Float>()
-            val positioned = sessions.filter { it.observation.session!!.dayOfWeek == day }
-                .sortedBy { it.observation.session!!.startTime }.map { entry ->
+            val positioned = consecutiveTimetableClasses(sessions.filter { it.observation.session!!.dayOfWeek == day })
+                .map { rows ->
+                    val entry = rows.first()
                     val session = requireNotNull(entry.observation.session)
                     val start = session.startTime.minute()
-                    val end = maxOf(session.endTime.minute(), start + 48f)
+                    val actualEnd = requireNotNull(rows.last().observation.session).endTime.minute()
+                    val end = maxOf(actualEnd, start + maxOf(48f, minimumVisualMinutes[entry] ?: 48f))
                     var lane = laneEnds.indexOfFirst { it <= start }
-                    if (lane == -1) { lane = laneEnds.size; laneEnds.add(end) } else laneEnds[lane] = end
-                    PositionedClass(entry, lane, start, end)
+                    if (lane == -1) { lane = laneEnds.size; laneEnds.add(actualEnd) } else laneEnds[lane] = actualEnd
+                    PositionedClass(entry, lane, start, end, rows)
                 }
-            TimetableDay(day, maxOf(1, laneEnds.size), positioned)
+            val bounded = positioned.mapIndexed { index, block ->
+                val nextStart = positioned.drop(index + 1).firstOrNull { it.lane == block.lane }?.start
+                block.copy(end = if (nextStart == null) block.end else minOf(block.end, nextStart))
+            }
+            TimetableDay(day, maxOf(1, laneEnds.size), bounded)
         }
     val start = minOf(TimetableDisplayHours.START * 60,
         floor(sessions.minOf { it.observation.session!!.startTime.minute() } / 60).toInt() * 60)

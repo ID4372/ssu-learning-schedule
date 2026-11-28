@@ -7,7 +7,8 @@ import androidx.room.*
     foreignKeys = [ForeignKey(entity = SyncMetadataEntity::class, parentColumns = ["scopeKey"],
         childColumns = ["scopeKey"], onDelete = ForeignKey.CASCADE)])
 data class LearningCourseEntity(val scopeKey: String, val courseId: Int,
-    val succeededAt: Long?, val attemptedAt: Long, val complete: Boolean)
+    val succeededAt: Long?, val attemptedAt: Long, val complete: Boolean,
+    val courseName: String? = null, val professor: String? = null)
 
 /** Source identity never comes from a title, URL, ordinal or random UUID. */
 @Entity(tableName = "learning_items", primaryKeys = ["scopeKey", "id"],

@@ -40,7 +40,9 @@ class RoomLearningCache(private val database: AppDatabase) : LearningCache {
             }, entries = entries,
             failure = metadata.failureCode?.let(LearningFailure::valueOf),
             succeededAt = metadata.succeededAt, attemptedAt = metadata.attemptedAt,
-            courseSucceededAt = stored.courses.associate { it.courseId to it.succeededAt })
+            courseSucceededAt = stored.courses.associate { it.courseId to it.succeededAt },
+            courseCatalog = stored.courses.mapNotNull { course -> course.courseName?.takeIf(String::isNotBlank)
+                ?.let { LearningCourseSummary(course.courseId, it, course.professor) } })
     }
 
     override suspend fun save(scope: CacheScope, state: LearningState, completeCourses: Set<Int>,
@@ -85,7 +87,9 @@ class RoomLearningCache(private val database: AppDatabase) : LearningCache {
         val courses = courseIds.map { id ->
             val prior = old?.courses?.find { it.courseId == id }
             LearningCourseEntity(scope.key, id, if (id in completeCourses) succeededAt else prior?.succeededAt,
-                attemptedAt, id in completeCourses)
+                attemptedAt, id in completeCourses,
+                state.courseCatalog.singleOrNull { it.id == id }?.name ?: prior?.courseName,
+                state.courseCatalog.singleOrNull { it.id == id }?.professor ?: prior?.professor)
         }
         coordinator.replaceLearning(metadata, courses, items, subjects.values.toList(), completeCourses, full)
     }

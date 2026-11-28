@@ -46,6 +46,7 @@ import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.Timet
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.formatTimetableLastSuccess
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.subjectColorIndex
 import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.timetablePalette
+import kr.ac.ssu.learningschedule.feature.timetable.presentation.timetable.consecutiveTimetableClasses
 
 internal data class ClassCourseOption(val id: Int, val name: String)
 
@@ -62,13 +63,26 @@ internal fun ClassDetailScreen(
     resolveLink: ResolveCourseLinkUseCase = ResolveCourseLinkUseCase(),
     launchLink: ((CourseLink.Available) -> Boolean)? = null,
     courseOptions: List<ClassCourseOption> = emptyList(),
-    openCourse: ((Int?) -> Boolean)? = null
+    openCourse: ((Int?) -> Boolean)? = null,
+    refreshCourses: (() -> Unit)? = null
 ) {
     val palette = timetablePalette()
     val entry = state.detail.takeIf { token != null && state.detailToken == token }
+    val displayTime = remember(entry, state.entries) {
+        val day = entry?.observation?.session?.dayOfWeek
+        val group = if (day == null || entry.key == null) null else consecutiveTimetableClasses(
+            state.entries.filter { it.observation.session?.dayOfWeek == day }
+        ).firstOrNull { rows -> rows.any { it.key == entry.key } }
+        if (group != null && group.size > 1)
+            "${group.first().observation.session!!.startTime}–${group.last().observation.session!!.endTime}"
+        else entry?.timeLabel
+    }
     val context = LocalContext.current
     var launchFailed by remember(entry?.key, token) { mutableStateOf(false) }
     var choosingCourse by remember(entry?.key, token) { mutableStateOf(false) }
+    var selectedCourseId by remember(entry?.key, token) { mutableStateOf<Int?>(null) }
+    val selectedCourse = courseOptions.singleOrNull { it.id == selectedCourseId }
+        ?: courseOptions.singleOrNull()
     val hasCoursePicker = openCourse != null && courseOptions.isNotEmpty()
 
     if (choosingCourse && entry != null && hasCoursePicker) {
@@ -82,6 +96,7 @@ internal fun ClassDetailScreen(
                         TextButton(
                             onClick = {
                                 choosingCourse = false
+                                selectedCourseId = course.id
                                 launchFailed = openCourse?.invoke(course.id) != true
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -220,7 +235,7 @@ internal fun ClassDetailScreen(
                         palette = palette,
                         icon = TimetableIcons.Clock,
                         label = "수업 시간",
-                        value = entry.timeLabel,
+                        value = displayTime ?: entry.timeLabel,
                         supporting = "교시: ${entry.observation.period?.takeIf(String::isNotBlank) ?: "정보 없음"} · " +
                             "교시 원문 시각: ${entry.observation.periodTime?.takeIf(String::isNotBlank) ?: "정보 없음"}"
                     )
@@ -284,7 +299,7 @@ internal fun ClassDetailScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = if (linkAvailable) "연결 가능" else "강좌 선택 필요",
+                            text = if (linkAvailable) "연결 가능" else if (selectedCourse != null) "과목명 일치" else if (hasCoursePicker) "분반 확인 필요" else "일치하는 강좌 없음",
                             color = if (linkAvailable) palette.accent else palette.textSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
@@ -295,13 +310,15 @@ internal fun ClassDetailScreen(
                             if (link is CourseLink.Available) {
                                 launchFailed = !(launchLink?.invoke(link)
                                     ?: ExternalLinkLauncher(context).open(link.url))
+                            } else if (selectedCourse != null) {
+                                launchFailed = openCourse?.invoke(selectedCourse.id) != true
                             } else if (hasCoursePicker) {
                                 choosingCourse = true
-                            } else if (openCourse != null) {
-                                launchFailed = !openCourse(null)
+                            } else {
+                                refreshCourses?.invoke()
                             }
                         },
-                        enabled = linkAvailable || openCourse != null,
+                        enabled = linkAvailable || selectedCourse != null || hasCoursePicker || refreshCourses != null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 50.dp),
@@ -314,16 +331,17 @@ internal fun ClassDetailScreen(
                         )
                     ) {
                         Text(
-                            text = if (linkAvailable || openCourse == null) "LMS 강좌 바로가기"
-                                else if (hasCoursePicker) "강좌 선택해서 열기" else "학교 LMS 열기",
+                            text = if (linkAvailable || selectedCourse != null || openCourse == null) "LMS 강좌 바로가기"
+                                else if (hasCoursePicker) "분반 선택해서 열기" else "LMS 강좌 다시 확인",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
                     if (link is CourseLink.Unavailable) {
                         Text(
-                            text = if (hasCoursePicker) "시간표와 자동 연결되지 않은 과목입니다. LMS 강좌를 직접 선택해 열 수 있습니다."
-                                else if (openCourse != null) "불러온 LMS 강좌가 없습니다. 학교 LMS에서 강좌를 선택해 주세요."
+                            text = if (selectedCourse != null) "열 강좌: ${selectedCourse.name}"
+                                else if (hasCoursePicker) "같은 과목의 강좌가 여러 개입니다. 분반을 확인해 한 번 선택해 주세요."
+                                else if (openCourse != null) "현재 학기에서 이 과목과 일치하는 LMS 강좌를 확인하지 못했습니다."
                                 else link.reason,
                             color = palette.textSecondary,
                             fontSize = 11.5.sp

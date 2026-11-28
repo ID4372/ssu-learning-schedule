@@ -46,7 +46,7 @@ class WeeklyTimetablePresentationTest {
             row(start = "07:18", end = "07:40"), row(start = "07:30", end = "08:30"),
             row(start = "09:00", end = "10:00")))!!
         val monday = grid.days.first()
-        assertEquals(3, monday.lanes)
+        assertEquals(2, monday.lanes)
         for (left in monday.classes) for (right in monday.classes) {
             if (left !== right && left.lane == right.lane) assertTrue(left.end <= right.start || right.end <= left.start)
         }
@@ -57,6 +57,41 @@ class WeeklyTimetablePresentationTest {
         assertEquals(4, rows.count { it.observation.session == null })
         assertEquals(1, weeklyTimetable(rows)!!.days.sumOf { it.classes.size })
         assertEquals("정보 없음", rows.last().roomLabel)
+    }
+    @Test fun consecutiveSameClassWithTenMinuteBreakUsesOneBlockAndKeepsSourceKeys() {
+        val first = row(start = "09:00", end = "09:50")
+        val second = row(start = "10:00", end = "10:50").let {
+            it.copy(subject = first.subject, session = it.session!!.copy(subject = first.subject!!))
+        }
+        val rows = entries(first, second)
+        val monday = weeklyTimetable(rows, rows.associateWith { 90f })!!.days.first()
+        assertEquals(1, monday.lanes)
+        val block = monday.classes.single()
+        assertEquals(540f, block.start)
+        assertEquals(650f, block.end)
+        assertEquals(rows.map { it.key }, block.sourceEntries.map { it.key })
+    }
+    @Test fun consecutiveDifferentRoomsAndSubjectsNeverMergeOrGainFalseOverlap() {
+        val rows = entries(row(start = "09:00", end = "10:00"),
+            row(start = "10:00", end = "11:00", room = "Other"),
+            row(start = "11:00", end = "12:00", name = "Another"))
+        val monday = weeklyTimetable(rows, rows.associateWith { 100f })!!.days.first()
+        assertEquals(1, monday.lanes)
+        assertEquals(3, monday.classes.size)
+        assertEquals(600f, monday.classes[0].end)
+        assertEquals(660f, monday.classes[1].end)
+    }
+    @Test fun sameClassWithLongGapDoesNotMerge() {
+        val first = row(start = "09:00", end = "10:00")
+        val second = row(start = "11:00", end = "12:00").let {
+            it.copy(subject = first.subject, session = it.session!!.copy(subject = first.subject!!))
+        }
+        val rows = entries(first, second)
+        assertEquals(2, weeklyTimetable(rows)!!.days.first().classes.size)
+    }
+    @Test fun identicalNamesWithDistinctSourceSubjectsRemainSeparate() {
+        val rows = entries(row(start = "09:00", end = "10:00"), row(start = "10:00", end = "11:00"))
+        assertEquals(2, weeklyTimetable(rows)!!.days.first().classes.size)
     }
     @Test fun emptyHasNoInventedAxisOrClasses() { assertNull(weeklyTimetable(emptyList())) }
     @Test fun emptyEveningHoursRemainVisibleAfterTheLastDaytimeClass() {

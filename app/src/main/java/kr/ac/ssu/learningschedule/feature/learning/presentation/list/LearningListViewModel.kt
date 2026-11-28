@@ -58,8 +58,9 @@ internal fun learningListState(
         context.selectionGeneration == selection.selectionGeneration && result.failure != LearningFailure.EXPIRED) {
         result
     } else LearningState()
-    val courses = visible.entries.distinctBy { it.courseId }
-        .map { LearningCourseOption(it.courseId, it.item.subject.nameAndSection) }
+    val courses = (visible.courseCatalog.map { LearningCourseOption(it.id, it.name) } +
+        visible.entries.map { LearningCourseOption(it.courseId, it.item.subject.nameAndSection) })
+        .filter { it.id > 0 }.distinctBy { it.id }
         .sortedWith(compareBy(LearningCourseOption::name, LearningCourseOption::id))
     val sameSelection = canQuery && filters.session == session &&
         filters.termId == selection.selected.lmsTermId && filters.generation == selection.selectionGeneration

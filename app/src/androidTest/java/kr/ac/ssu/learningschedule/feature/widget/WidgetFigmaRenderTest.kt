@@ -69,7 +69,7 @@ class WidgetFigmaRenderTest {
 
     private data class Case(val name: String, val size: DpSize, val state: WidgetUiState? = null,
         val theme: AppThemePreference = AppThemePreference.LIGHT, val fontScale: Float = 1f,
-        val expected: List<String> = emptyList(), val weekly: Boolean = false)
+        val expected: List<String> = emptyList(), val weekly: Boolean = false, val longRooms: Boolean = false)
 
     @Test fun captureActualWidgetLayoutsAndVerifyVisibleContent() = runBlocking {
         assumeTrue("Pass renderWidgets=true for the explicit widget visual review",
@@ -118,6 +118,14 @@ class WidgetFigmaRenderTest {
         cases += Case("weekly-tall", DpSize(370.dp, 650.dp), weekly = true,
             expected = listOf("주간 시간표", "19", "20", "21", "22", "23", "시간표 열기 ›"))
 
+        cases += Case("weekly-long-room", DpSize(370.dp, 430.dp), weekly = true, longRooms = true,
+            expected = listOf("정보과학관\n215호", "19", "23"))
+        cases += Case("weekly-long-room-tall", DpSize(370.dp, 650.dp), weekly = true, longRooms = true,
+            expected = listOf("정보과학관\n215호", "19", "23"))
+
+        cases += Case("weekly-long-room-compact", DpSize(180.dp, 180.dp), weekly = true, longRooms = true,
+            expected = listOf("정보과학관\n215호", "그 외 1개 수업 · 시간표 열기 ›"))
+
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val base = instrumentation.targetContext
         val folder = File(base.getExternalFilesDir(null), "widget-figma-review").apply { mkdirs() }
@@ -141,7 +149,7 @@ class WidgetFigmaRenderTest {
                 }
                 GlanceTheme(colors = palette.glanceColorProviders()) {
                     if (case.weekly) {
-                        SsuWeeklyTimetableWidgetContent(weekly(LocalSize.current, case.theme),
+                        SsuWeeklyTimetableWidgetContent(weekly(LocalSize.current, case.theme, case.longRooms),
                             LocalSize.current.height.value, palette, actionBuilder = builder)
                     } else {
                         val state = case.state!!
@@ -180,6 +188,15 @@ class WidgetFigmaRenderTest {
                     (view as ViewGroup).offsetDescendantRectToMyCoords(text, bounds)
                     if (bounds.top < -1 || bounds.bottom > height + 1) issues += "${case.name}: clipped ${text.text} $bounds/$height"
                     val layout = text.layout
+                    if (text.text.toString().replace('\n', ' ') == "정보과학관 215호" && layout != null) {
+                        if (layout.lineCount < 2) issues += "${case.name}: classroom did not wrap"
+                        if ((0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }) {
+                            issues += "${case.name}: classroom ellipsized"
+                        }
+                        if (layout.getLineEnd(layout.lineCount - 1) < text.text.length) {
+                            issues += "${case.name}: classroom tail missing"
+                        }
+                    }
                     if (layout != null && layout.lineCount > 0 &&
                         layout.getLineBottom(layout.lineCount - 1) > text.height - text.totalPaddingTop - text.totalPaddingBottom + 1) {
                         issues += "${case.name}: text line clipped ${text.text}"
@@ -232,7 +249,7 @@ class WidgetFigmaRenderTest {
         override suspend fun provideGlance(context: Context, id: GlanceId) { provideContent { content() } }
     }
 
-    private fun weekly(size: DpSize, theme: AppThemePreference): WeeklyTimetableWidgetUiState {
+    private fun weekly(size: DpSize, theme: AppThemePreference, longRooms: Boolean = false): WeeklyTimetableWidgetUiState {
         val cv = Subject("컴퓨터비전")
         val hci = Subject("HCI")
         val unity = Subject("Unity VR")
@@ -242,10 +259,10 @@ class WidgetFigmaRenderTest {
             return TimetableObservation(subject, subject.nameAndSection, day, null, null, start, room, session)
         }
         val observations = listOf(
-            observation(cv, DayOfWeek.MONDAY, "09:00", "10:30", "302호"),
+            observation(cv, DayOfWeek.MONDAY, "09:00", "10:30", if (longRooms) "정보과학관 215호" else "302호"),
             observation(hci, DayOfWeek.TUESDAY, "10:30", "12:00", "201호"),
             observation(unity, DayOfWeek.WEDNESDAY, "09:00", "10:30", "실습실"),
-            observation(cv, DayOfWeek.THURSDAY, "11:00", "12:30", "302호"),
+            observation(cv, DayOfWeek.THURSDAY, "11:00", "12:30", if (longRooms) "정보과학관 215호" else "302호"),
             observation(subjects[3], DayOfWeek.TUESDAY, "13:30", "15:00", "301호"),
             observation(subjects[4], DayOfWeek.MONDAY, "15:00", "16:30", "실습실"),
             observation(subjects[5], DayOfWeek.FRIDAY, "13:00", "14:30", "작업실"))

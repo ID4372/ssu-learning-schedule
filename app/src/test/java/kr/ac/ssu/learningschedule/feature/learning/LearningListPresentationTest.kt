@@ -37,6 +37,15 @@ class LearningListPresentationTest {
         failure: LearningFailure? = null) = LearningState(context, status = status, entries = entries,
         failure = failure, succeededAt = 1000, attemptedAt = 2000, courseSucceededAt = mapOf(10 to 1000))
 
+    @Test fun coursesWithoutAssignmentsRemainInTheScopedCatalog() {
+        val source = LearningState(context, status = LearningStatus.EMPTY,
+            courseCatalog = listOf(LearningCourseSummary(77, "마감 없는 강좌")))
+        val state = learningListState(source, selection, auth, filters(), now)
+        assertEquals(listOf(77), state.courses.map { it.id })
+        assertTrue(state.entries.isEmpty())
+        assertTrue(learningListState(source, selection.copy(selectionGeneration = 2), auth, filters(), now).courses.isEmpty())
+    }
+
     @Test fun allNineCourseAndTypeCombinationsIntersectWithoutMutatingSource() {
         val source = snapshot()
         for (course in listOf(null, 10, 20)) {

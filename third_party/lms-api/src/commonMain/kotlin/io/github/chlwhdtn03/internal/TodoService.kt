@@ -142,7 +142,10 @@ internal class TodoService(
             val (submissions, permissionFailed) = courseClient.fetchSubmissions(lecture.id)
             val includeCommons = lecture.activities.mayHaveCommonsTodos()
             if (!permissionFailed && !lecture.activities.mayHaveTodoAssignments() && !includeCommons && submissions.isEmpty()) {
-                null
+                Subject(id = lecture.id, termId = lecture.term_id, termName = term.name ?: "학기정보 없음",
+                    name = lecture.name, professor = lecture.professors, totalStudents = lecture.total_students,
+                    todoList = emptyList(), attendances = emptyList(), discussions = emptyList(),
+                    submissions = emptyList(), scoredAssignments = emptyList(), permissionFailed = false)
             } else {
                 val result = buildCourseTodo(lecture.id, submissions, includeCommons)
                 Subject(

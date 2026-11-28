@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.room.Room
 import kr.ac.ssu.learningschedule.core.database.AppDatabase
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_2_3
+import kr.ac.ssu.learningschedule.core.database.MIGRATION_5_6
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_4_5
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_3_4
 import kr.ac.ssu.learningschedule.core.database.MIGRATION_1_2
@@ -81,7 +82,7 @@ class SsuScheduleApplication : Application(), WidgetDependencyProvider {
     }
     private val database by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, "school-cache.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
     }
     val noticeRepository: NoticeRepository by lazy {
         NoticeRepositoryImpl(NoticeRemoteDataSource(PublicNoticeClient()), cache = RoomNoticeCache(database))

@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="285 238 684 808" role="img" aria-labelledby="title desc">
+  <title id="title">숭실 학습 일정</title>
+  <desc id="desc">파랑과 청록색의 세 기둥으로 구성한 프로젝트 심볼</desc>
+  <path fill="#006E93" d="M432 531A67 67 0 0 1 499 598V899A67 67 0 0 1 365 899V598A67 67 0 0 1 432 531Z" />
+  <path fill="#006E93" d="M495 718H565V776H502Q499 776 499 780H495Z" />
+  <path fill="#006E93" d="M824 318A65 65 0 0 1 889 383V736A65 65 0 0 1 759 736V383A65 65 0 0 1 824 318Z" />
+  <path fill="#006E93" d="M690 509H747Q759 509 759 497H766V742H759Q759 733 750 733H690Z" />
+  <path fill="#62C6C6" d="M681 562H761V649Q761 682 728 682H681Z" />
+  <path fill="#00A7CB" d="M627 408A68 68 0 0 1 695 476V821A68 68 0 0 1 559 821V476A68 68 0 0 1 627 408Z" />
+</svg>

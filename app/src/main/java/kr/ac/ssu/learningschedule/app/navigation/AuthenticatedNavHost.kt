@@ -358,7 +358,10 @@ internal fun AuthenticatedNavHost(
                         val context = LocalContext.current
                         ClassDetailScreen(
                             timetableState, token,
+                            launchLink = { link -> timetableModel.isCurrentDetail(token) &&
+                                ExternalLinkLauncher(context).open(link.url) },
                             courseOptions = classCourseOptions(timetableState, token, learningState),
+                            refreshCourses = { learningModel.refresh() },
                             openCourse = { courseId ->
                                 val current = learningModel.currentState()
                                 val options = classCourseOptions(timetableState, token, current)
