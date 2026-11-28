@@ -6,9 +6,11 @@
 
 숭실대학교의 시간표·학습 일정·학교 공지를 확인하는 Android 앱입니다.
 
+**현재 버전: 0.1.11(12)** · [현재 구현·검증·남은 작업](docs/PROJECT_STATUS.md) · [전체 문서 안내](docs/README.md)
+
 ## Android 프로젝트
 
-- [Android 빌드 환경 및 실행 안내](docs/implementation/android-build-environment.md) — 단일 `:app`, JDK 17, 고정 도구 버전, SDK 설치·빌드·기동 명령
+- [Android 빌드 환경 및 실행 안내](docs/implementation/android-build-environment.md) — `:app` + 패치한 `:lms-api`, JDK 17, 고정 도구 버전, SDK 설치·빌드·기동 명령
 - [M0.2 로컬 검증 기록](docs/verification/03_M0_2_Android_빌드_검증.md) — 빌드·앱 기동 결과와 M0.3 인계 범위
 
 저장소 루트에서 `./gradlew.bat assembleDebug`(Windows) 또는 `sh ./gradlew assembleDebug`(macOS/Linux)를 실행합니다. JDK 17과 Android SDK 설정은 위 안내를 참고하세요. `poc/`는 별도 검증 프로젝트입니다.
@@ -37,7 +39,7 @@
 - [Figma 전체 원본](https://www.figma.com/design/79rhrYhE0lCgZQRw2HJGi4) · [S09 주간 시간표 위젯 Light/Dark](https://www.figma.com/design/79rhrYhE0lCgZQRw2HJGi4?node-id=94-307)
 - [기존 UI 개선 구현 기록](docs/design/UI_디자인_개선_2단계_구현_결과.md) — 공통 디자인 시스템 및 S02 일부 구현·테스트 결과
 
-> **Figma 시안 전체 확정과 Android 구현 완료는 다릅니다.** 기존 일부 UI 개선 코드가 있으나 S01~S09 최종 디자인 전체가 앱에 반영된 것은 아닙니다.
+> V2 화면설계서와 2026-11-23 Figma V3/V3.1은 당시의 설계·승인 기록입니다. S01~S09 화면과 두 위젯은 구현되어 있으며 이후 사용자가 승인한 로고·아이콘·문구·시간표 비율 수정도 반영됐습니다. 실제 반영 범위와 남은 기기 수용은 [현재 현황](docs/PROJECT_STATUS.md)을 기준으로 확인합니다.
 
 ## 구현 준비 문서
 
@@ -46,4 +48,4 @@
 - [LMS-API 공개 소스 정적 검토 및 Android PoC 체크리스트](docs/verification/01_LMS_API_정적_검토.md) — 확인된 데이터 필드, 과목 매핑 위험, 실계정 검증 계획
 - [M0.1 개발 기준·PoC 검증 결과 인계](docs/verification/02_M0_1_PoC_인계.md) — PoC PR #1 병합·JDK 21 기준, 사용자 최종 익명 집계, 검증 한계와 후속 검증
 
-> 설계 검토 및 구현 정책 합의 문서이며, 소스 코드 구현·빌드·학교 실계정 연동·기기 테스트 완료를 의미하지 않습니다.
+> 아래 설계 문서는 책임·요구사항 기준을 보존합니다. 단계별 보고서의 테스트 개수·실패·미실행 문구는 해당 기록의 날짜에 한정하며, 최신 검사와 실제 기기 수용 여부는 [현재 현황](docs/PROJECT_STATUS.md)에서 구분합니다.

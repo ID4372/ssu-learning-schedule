@@ -1,5 +1,7 @@
 # S09 Glance 위젯 V3 · V3.1 구현 결과
 
+> **2026-11-28 문서 안내:** 이 문서는 초기 위젯 구현 기록이다. 이후 09~24시 범위·21개 렌더링 상태·한 화면 강의실 표시를 보완했다. [현재 현황](../PROJECT_STATUS.md), [강의실 보완](../verification/Classroom_LMS_2026-11-28.md)을 참고한다.
+
 ## 1. Worktree 및 브랜치
 
 - **Repository:** `ID4372/ssu-learning-schedule`
